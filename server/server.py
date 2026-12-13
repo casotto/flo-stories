@@ -76,7 +76,10 @@ def front_matter(text: str) -> dict:
     Reads only the scalar keys the index needs; nested values (such as `links`)
     are skipped. Quotes around a value are removed.
     """
-    lines = text.splitlines()
+    # Match the app's parser: ignore a UTF-8 BOM and leading blank lines.
+    lines = text.lstrip("\ufeff").splitlines()
+    while lines and not lines[0].strip():
+        lines.pop(0)
     if not lines or lines[0].strip() != "---":
         return {}
     meta = {}
@@ -104,7 +107,7 @@ def index(root: str) -> list[dict]:
     items = []
     try:
         names = sorted(os.listdir(root))
-    except FileNotFoundError:
+    except OSError:  # missing, unreadable or not a directory (bad mount/chmod)
         return []
     for name in names:
         if not name.endswith(".md"):
@@ -181,7 +184,10 @@ class Handler(BaseHTTPRequestHandler):
         ims = self.headers.get("If-Modified-Since")
         if ims and mtime is not None:
             try:
-                return int(mtime) <= parsedate_to_datetime(ims).timestamp()
+                since = parsedate_to_datetime(ims)
+                if since.tzinfo is None:  # "-0000" dates come back naive; HTTP dates are UTC
+                    since = since.replace(tzinfo=timezone.utc)
+                return int(mtime) <= since.timestamp()
             except (TypeError, ValueError):
                 return False
         return False

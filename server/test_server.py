@@ -182,6 +182,14 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(server.front_matter("---\ntitle: open\nno closing line\n"), {})
         self.assertEqual(server.front_matter("title: x\n"), {})
         self.assertEqual(server.front_matter("---\r\ntitle: 'CRLF'\r\n---\r\n"), {"title": "CRLF"})
+        # Same leniency as the app's StoryParser: BOM and leading blank lines.
+        self.assertEqual(server.front_matter("\ufeff---\ntitle: bom\n---\n"), {"title": "bom"})
+        self.assertEqual(server.front_matter("\n\n---\ntitle: blank\n---\n"), {"title": "blank"})
+
+    def test_unreadable_folder_is_empty_index(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile() as f:  # a file, not a directory
+            self.assertEqual(server.index(f.name), [])
 
 
 if __name__ == "__main__":
