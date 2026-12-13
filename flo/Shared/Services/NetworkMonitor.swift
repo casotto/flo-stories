@@ -132,11 +132,17 @@ final class NetworkMonitor: ObservableObject {
 
         switch state {
         case .ready:
+          // Settle this probe: bumping the generation disarms its timeout below,
+          // which otherwise fired 3 s later and flipped a reachable server to
+          // unreachable (status dot orange, story cards "Not saved for offline").
+          self.probeGeneration += 1
           self.isServerReachable = true
           connection.cancel()
           completion?(true)
         case .failed:
+          self.probeGeneration += 1
           self.isServerReachable = false
+          connection.cancel()
           completion?(false)
         default:
           break
