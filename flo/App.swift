@@ -6,6 +6,7 @@
 //
 
 import AVFoundation
+import Nuke
 import SwiftUI
 import UIKit
 
@@ -15,6 +16,14 @@ struct FloApp: App {
 
     init() {
         StreamCacheManager.shared.reconcile()
+        if ForceOffline.isOn {
+            ForceOffline.install()
+            let configuration = DataLoader.defaultConfiguration
+            ForceOffline.apply(to: configuration)
+            ImagePipeline.shared = ImagePipeline {
+                $0.dataLoader = DataLoader(configuration: configuration)
+            }
+        }
     }
 
     var body: some Scene {

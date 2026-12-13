@@ -219,13 +219,23 @@ class DownloadViewModel: ObservableObject {
               } else {
                 print(error)
                 self?.updateItemStatus(itemId: item.id, status: .failed)
+                // Free the slot, or enough failures (e.g. timeouts on a slow
+                // server) stall the whole queue with items left waiting.
+                self?.currentDownloads.remove(item.id)
+                self?.activeDownloads.removeValue(forKey: item.id)
+                self?.processQueue()
               }
             }
           }
         }
 
         await MainActor.run {
-          activeDownloads[item.id] = downloadRequest
+          // A request can fail (offline, ForceOffline) before this hop runs; its
+          // failure handler has already cleaned up, so don't store a dead request.
+          let status = downloadItems.first(where: { $0.id == item.id })?.status
+          if status != .failed && status != .cancelled {
+            activeDownloads[item.id] = downloadRequest
+          }
         }
       }
     }
@@ -262,7 +272,13 @@ class DownloadViewModel: ObservableObject {
   }
 
   func retryDownload(_ itemId: String) {
-    if let index = downloadItems.firstIndex(where: { $0.id == itemId }) {
+    // Never re-queue an item that is already waiting or in flight: doing so (e.g.
+    // "Save for offline" on an album that is downloading) started a second request
+    // for the same file and overran the concurrency cap. Failed, cancelled and
+    // completed items (file since deleted) are re-queued as before.
+    if let index = downloadItems.firstIndex(where: { $0.id == itemId }),
+      ![.idle, .queued, .downloading].contains(downloadItems[index].status)
+    {
       downloadItems[index].status = .queued
       self.processQueue()
     }

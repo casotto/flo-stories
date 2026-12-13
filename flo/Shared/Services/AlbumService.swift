@@ -12,6 +12,10 @@ class AlbumService {
   static let shared = AlbumService()
 
   func buildRemoteStreamUrl(id: String) -> String {
+    // Debug `-FLOForceOffline YES`: AVPlayer does not go through URLProtocol, so no
+    // remote stream URL at all (the player skips items with an empty URL).
+    if ForceOffline.isOn { return "" }
+
     let maxBitrate = UserDefaultsManager.maxBitRate
 
     let format =
@@ -147,6 +151,20 @@ class AlbumService {
       switch response.result {
       case .success(let artists):
         completion(.success(artists))
+      case .failure(let error):
+        completion(.failure(error))
+      }
+    }
+  }
+
+  /// One artist (biography, image URLs). Flo Stories caches it for offline (S6).
+  func getArtist(id: String, completion: @escaping (Result<Artist, Error>) -> Void) {
+    APIManager.shared.NDEndpointRequest(
+      endpoint: "\(API.NDEndpoint.getArtists)/\(id)", parameters: nil
+    ) { (response: DataResponse<Artist, AFError>) in
+      switch response.result {
+      case .success(let artist):
+        completion(.success(artist))
       case .failure(let error):
         completion(.failure(error))
       }

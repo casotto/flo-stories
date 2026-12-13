@@ -925,6 +925,9 @@ struct ContentView: View {
               Spacer()
 
               if playerPresence.hasNowPlaying {
+                BackToStoryPill(router: libraryRouter)
+                  .padding(.leading, sidebarInset)
+                  .padding(.trailing, appliedTrailingInset)
                 PadFloatingPlayerView(
                   viewModel: playerViewModel, activePanel: $floatingSidePanel,
                   albumViewModel: albumViewModel, pins: pinnedStore,
@@ -1001,6 +1004,12 @@ struct ContentView: View {
                 #endif
               }()
 
+              // Flo Stories: "Back to story" while the playing album came from a story.
+              if !isPlayerExpanded {
+                BackToStoryPill(router: libraryRouter)
+                  .offset(x: playerCenterOffsetX)
+              }
+
               FloatingPlayerView(viewModel: playerViewModel)
                 .frame(maxWidth: playerWidth ?? .infinity)
                 .padding(.bottom, playerBottomPadding)
@@ -1058,6 +1067,12 @@ struct ContentView: View {
           }
         }
       }
+      #if DEBUG
+        // Debug: `-FLOOpenPreferences YES` starts on the Preferences tab (screenshot loop).
+        if UserDefaults.standard.bool(forKey: "FLOOpenPreferences") {
+          libraryRouter.selectedTab = .preferences
+        }
+      #endif
       // FLO-36: clamp on appear in case persisted selection is stale after update.
       clampSelection()
       #if targetEnvironment(macCatalyst)

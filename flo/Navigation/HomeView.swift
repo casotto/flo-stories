@@ -13,7 +13,7 @@ struct HomeView: View {
   @ObservedObject private var networkMonitor = NetworkMonitor.shared
   @State private var showLoginSheet: Bool = false
   /// Debug: `-FLOStoryAutoOpen YES` opens the first story on launch (screenshot loop).
-  @State private var autoOpenStory: Bool = false
+  private static var didAutoOpenStory = false
   /// Debug: `-FLOLabelAutoOpen <labelgraph id>` or `-FLOAlbumAutoOpen "<id>|<name>|<artist>"` opens that screen
   /// on launch (label screenshot loop, see docs/labels-design.md).
   @State private var autoOpenLabelScreen: Bool = false
@@ -146,9 +146,7 @@ struct HomeView: View {
               }
             }
 
-            NavigationLink {
-              StoriesListView()
-            } label: {
+            NavigationLink(value: StoryRoute.list) {
               StatCard(
                 title: "Stories",
                 value: "Read & listen",
@@ -160,6 +158,8 @@ struct HomeView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("home-stories")
+
+            LovedHomeCard()
 
             Text("Listening Activity (all time)").customFont(.title2).fontWeight(.bold)
               .multilineTextAlignment(.leading)
@@ -372,16 +372,27 @@ struct HomeView: View {
           .environmentObject(playerViewModel)
           .environmentObject(downloadViewModel)
       }
-      .navigationDestination(isPresented: $autoOpenStory) {
-        if let story = StoryLibrary.stories.first { StoryReaderView(story: story) }
+      .navigationDestination(for: StoryRoute.self) { route in
+        StoryRouteView(route: route)
       }
       .navigationDestination(isPresented: $autoOpenLabelScreen) {
         labelAutoOpenDestination
       }
       .onAppear {
         #if DEBUG
-          if UserDefaults.standard.bool(forKey: "FLOStoryAutoOpen") && !autoOpenStory {
-            autoOpenStory = true
+          // `-FLOStoryAutoOpen YES` opens the first story, `-FLOStoryAutoOpen list` the list.
+          let autoOpen = UserDefaults.standard.string(forKey: "FLOStoryAutoOpen")
+          // Once per launch: more than one HomeView can appear (tab variants).
+          if (autoOpen == "list" || UserDefaults.standard.bool(forKey: "FLOStoryAutoOpen"))
+            && !Self.didAutoOpenStory
+          {
+            Self.didAutoOpenStory = true
+            if autoOpen == "list" {
+              libraryRouter.homePath.append(StoryRoute.list)
+            } else if let story = StoryFeed.shared.stories.first {
+              libraryRouter.homePath.append(StoryRoute.list)
+              libraryRouter.homePath.append(StoryRoute.reader(storyId: story.id))
+            }
           }
           if (UserDefaults.standard.string(forKey: "FLOLabelAutoOpen") != nil
             || UserDefaults.standard.string(forKey: "FLOAlbumAutoOpen") != nil) && !autoOpenLabelScreen
