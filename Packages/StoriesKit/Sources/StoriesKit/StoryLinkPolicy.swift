@@ -15,14 +15,21 @@ public enum StoryLinkPolicy {
     return url
   }
 
-  /// Inline Markdown links: `https:` (with a host) and `story:` only. Never http, tel:,
-  /// mailto:, javascript:, data:, file: or custom app schemes.
-  public static func isAllowedInline(_ url: URL) -> Bool {
-    switch url.scheme?.lowercased() {
-    case "https": return url.host.map { !$0.isEmpty } ?? false
-    case "story": return true
-    default: return false
-    }
+  /// Inline Markdown links stay tappable only for `https:` with a host. Everything else
+  /// (http, tel:, mailto:, javascript:, data:, file:, custom app schemes, and `story:`
+  /// in any spelling) becomes plain text: a `story:` URL handed to the system would open
+  /// whatever other app registers that scheme. Story-to-story navigation, when it
+  /// exists, must be handled in-app (see `systemMayOpen`).
+  public static func isAllowedInline(_ url: URL) -> Bool { systemMayOpen(url) }
+
+  /// The only URLs from story content that may reach the system URL opener: https with
+  /// a host, no user info. The reader's `openURL` handler uses this as a second line of
+  /// defence for anything that slipped past `sanitized` (and for the Bandcamp link).
+  public static func systemMayOpen(_ url: URL) -> Bool {
+    guard url.scheme?.lowercased() == "https", url.user == nil, url.password == nil,
+      let host = url.host, !host.isEmpty
+    else { return false }
+    return true
   }
 
   /// Removes every link the policy does not allow; the link text stays, as plain text.
@@ -37,7 +44,7 @@ public enum StoryLinkPolicy {
   }
 
   /// Inline Markdown (as in paragraphs and album text) to an AttributedString with only
-  /// allowed links. `[text](story:id)` links are kept as plain text until story-to-story
+  /// https links. `[text](story:id)` links are plain text until story-to-story
   /// navigation exists. Falls back to the source as plain text when it does not parse.
   public static func attributed(markdown: String) -> AttributedString {
     let source = StoryText.replacingStoryLinks(in: markdown)

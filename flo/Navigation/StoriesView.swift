@@ -136,6 +136,13 @@ struct StoryReaderView: View {
       .padding(.horizontal, 20)
       .padding(.bottom, 120)
     }
+    // Every link tapped in a story (inline text and the Bandcamp `Link`) goes through
+    // this: only https reaches the system; anything else (story:, custom schemes) is
+    // dropped in-app, never handed to another app.
+    .environment(
+      \.openURL,
+      OpenURLAction { url in StoryLinkPolicy.systemMayOpen(url) ? .systemAction : .discarded }
+    )
     .navigationBarTitleDisplayMode(.inline)
   }
 }
