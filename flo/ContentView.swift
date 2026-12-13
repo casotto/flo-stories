@@ -1058,6 +1058,12 @@ struct ContentView: View {
           }
         }
       }
+      #if DEBUG
+        // Debug: `-FLOOpenPreferences YES` starts on the Preferences tab (screenshot loop).
+        if UserDefaults.standard.bool(forKey: "FLOOpenPreferences") {
+          libraryRouter.selectedTab = .preferences
+        }
+      #endif
       // FLO-36: clamp on appear in case persisted selection is stale after update.
       clampSelection()
       #if targetEnvironment(macCatalyst)

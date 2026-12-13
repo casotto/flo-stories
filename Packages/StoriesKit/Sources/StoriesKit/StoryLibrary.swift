@@ -8,17 +8,10 @@ public enum StoryLibrary {
 
   static func loadBundled(bundle: Bundle = .module) -> [Story] {
     let urls = bundle.urls(forResourcesWithExtension: "md", subdirectory: "stories") ?? []
-    return urls.compactMap { url in
+    let stories = urls.compactMap { url -> Story? in
       guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
       return try? StoryParser.parse(text)
     }
-    .sorted {
-      switch ($0.date, $1.date) {
-      case let (a?, b?) where a != b: return a > b
-      case (_?, nil): return true
-      case (nil, _?): return false
-      default: return $0.id < $1.id
-      }
-    }
+    return StoryCatalog.sorted(stories)
   }
 }

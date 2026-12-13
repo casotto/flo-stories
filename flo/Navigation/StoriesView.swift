@@ -19,19 +19,68 @@ extension Album: StoryResolvableAlbum {}
 // MARK: - Views
 
 struct StoriesListView: View {
+  /// Synced from the stories server (Preferences > Stories), cached on disk, bundled
+  /// story when nothing was ever synced. Refreshes on appear and on pull-to-refresh.
+  @ObservedObject private var feed = StoryFeed.shared
+
   var body: some View {
-    List(StoryLibrary.stories) { story in
-      NavigationLink {
-        StoryReaderView(story: story)
-      } label: {
-        VStack(alignment: .leading, spacing: 4) {
-          Text(story.title).font(.headline)
-          Text(story.dek).font(.subheadline).foregroundColor(.secondary).lineLimit(2)
+    List {
+      Section {
+        ForEach(feed.stories) { story in
+          NavigationLink {
+            StoryReaderView(story: story)
+          } label: {
+            VStack(alignment: .leading, spacing: 4) {
+              Text(story.title).font(.headline)
+              Text(story.dek).font(.subheadline).foregroundColor(.secondary).lineLimit(2)
+            }
+            .padding(.vertical, 4)
+          }
+          .accessibilityIdentifier("story-row-\(story.id)")
         }
-        .padding(.vertical, 4)
+      } header: {
+        StoriesSyncStatusLine(status: feed.status)
       }
     }
     .navigationTitle("Stories")
+    .refreshable { await feed.refreshAndWait() }
+    .onAppear { feed.refresh() }
+  }
+}
+
+/// One small line above the list: syncing, updated, or offline (showing the cache).
+struct StoriesSyncStatusLine: View {
+  let status: StoryFeed.Status
+
+  var body: some View {
+    HStack(spacing: 6) {
+      switch status {
+      case .idle:
+        EmptyView()
+      case .syncing:
+        ProgressView().controlSize(.mini)
+        Text("Checking for new stories…")
+      case .updated(let at, let changes):
+        Image(systemName: "checkmark.circle")
+        Text(changes == 0 ? "Up to date · \(Self.time(at))" : "Updated · \(changes) changed · \(Self.time(at))")
+      case .offline(let reason, let lastSync):
+        Image(systemName: "wifi.slash")
+        Text(lastSync.map { "Offline (\(reason)) · saved stories from \(Self.time($0))" }
+          ?? "Offline (\(reason)) · showing saved stories")
+      }
+    }
+    .font(.caption)
+    .textCase(nil)
+    .foregroundColor(.secondary)
+    .lineLimit(2)
+    .accessibilityIdentifier("stories-sync-status")
+  }
+
+  private static func time(_ date: Date) -> String {
+    let f = DateFormatter()
+    f.dateStyle = Calendar.current.isDateInToday(date) ? .none : .short
+    f.timeStyle = .short
+    return f.string(from: date)
   }
 }
 
@@ -87,22 +136,24 @@ struct StoryReaderView: View {
       .padding(.horizontal, 20)
       .padding(.bottom, 120)
     }
+    // Every link tapped in a story (inline text and the Bandcamp `Link`) goes through
+    // this: only https reaches the system; anything else (story:, custom schemes) is
+    // dropped in-app, never handed to another app.
+    .environment(
+      \.openURL,
+      OpenURLAction { url in StoryLinkPolicy.systemMayOpen(url) ? .systemAction : .discarded }
+    )
     .navigationBarTitleDisplayMode(.inline)
   }
 }
 
-/// Paragraph text: inline Markdown (emphasis, web links). `[text](story:id)` links show
-/// as plain text until story-to-story navigation exists (S7).
+/// Paragraph text: inline Markdown (emphasis, https links). `[text](story:id)` links show
+/// as plain text until story-to-story navigation exists.
 struct StoryInlineText: View {
   let markdown: String
 
-  private var attributed: AttributedString {
-    let source = StoryText.replacingStoryLinks(in: markdown)
-    return (try? AttributedString(
-      markdown: source,
-      options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-      ?? AttributedString(source)
-  }
+  /// Only https links stay tappable (StoryLinkPolicy); others render as plain text.
+  private var attributed: AttributedString { StoryLinkPolicy.attributed(markdown: markdown) }
 
   var body: some View {
     Text(attributed).font(.system(.body, design: .serif)).lineSpacing(5)
@@ -154,7 +205,7 @@ struct StoryAlbumBlock: View {
       card
 
       if !ref.text.isEmpty { StoryInlineText(markdown: ref.text) }
-      if let url = URL(string: ref.bandcampURL) {
+      if let url = StoryLinkPolicy.bandcampURL(ref.bandcampURL) {
         Link("On Bandcamp", destination: url).font(.caption)
       }
     }
