@@ -70,4 +70,48 @@ final class StoryOfflineTests: XCTestCase {
     let ref = StoryAlbumRef(artist: "Robbie Helm", title: "Inferno", location: "", bandcampURL: "", text: "")
     XCTAssertEqual(StoryBlock.album(ref).id, "a:robbiehelm/inferno")
   }
+
+  // MARK: S6 artists
+
+  func testPreS6ManifestStillDecodes() throws {
+    let json = """
+      {
+        "stories" : {
+          "best" : {
+            "albums" : [ { "albumID" : "al1", "albumKey" : "a:boc/inferno", "trackIDs" : [ "t1" ] } ],
+            "savedAt" : "2026-12-12T10:00:00Z",
+            "storyID" : "best"
+          }
+        }
+      }
+      """
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let url = dir.appendingPathComponent("manifest.json")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try Data(json.utf8).write(to: url)
+    let m = OfflineManifestStore(url: url).load()
+    let entry = try XCTUnwrap(m.entry(for: "best"))
+    XCTAssertEqual(entry.albums.map(\.albumID), ["al1"])
+    XCTAssertEqual(entry.artists, [])
+    XCTAssertEqual(m.albumID(forKey: "a:boc/inferno"), "al1")
+  }
+
+  func testRecordArtistReplacesByIDAndRoundTrips() throws {
+    var m = OfflineManifest()
+    m.record(inferno, storyID: "s", at: Date(timeIntervalSince1970: 5))
+    m.recordArtist(OfflineArtistEntry(artistID: "ar1", name: "BoC"), storyID: "s", at: Date(timeIntervalSince1970: 9))
+    m.recordArtist(OfflineArtistEntry(artistID: "ar2", name: "Other"), storyID: "s")
+    m.recordArtist(OfflineArtistEntry(artistID: "ar1", name: "Boards of Canada"), storyID: "s")
+    m.recordArtist(OfflineArtistEntry(artistID: "ar1", name: "Boards of Canada"), storyID: "t", at: Date(timeIntervalSince1970: 7))
+    XCTAssertEqual(m.entry(for: "s")?.artists.map(\.name), ["Boards of Canada", "Other"])
+    XCTAssertEqual(m.entry(for: "s")?.savedAt, Date(timeIntervalSince1970: 5))
+    XCTAssertEqual(m.allArtists.map(\.artistID), ["ar1", "ar2"])
+
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = OfflineManifestStore(url: dir.appendingPathComponent("m.json"))
+    try store.save(m)
+    XCTAssertEqual(store.load(), m)
+  }
 }

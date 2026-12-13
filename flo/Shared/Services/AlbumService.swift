@@ -157,6 +157,20 @@ class AlbumService {
     }
   }
 
+  /// One artist (biography, image URLs). Flo Stories caches it for offline (S6).
+  func getArtist(id: String, completion: @escaping (Result<Artist, Error>) -> Void) {
+    APIManager.shared.NDEndpointRequest(
+      endpoint: "\(API.NDEndpoint.getArtists)/\(id)", parameters: nil
+    ) { (response: DataResponse<Artist, AFError>) in
+      switch response.result {
+      case .success(let artist):
+        completion(.success(artist))
+      case .failure(let error):
+        completion(.failure(error))
+      }
+    }
+  }
+
   func getAlbumsByArtist(id: String, completion: @escaping (Result<[Album], Error>) -> Void) {
     // TODO: now we fetch all albums. let's see if this will affect performance
     let params: [String: Any] = [
