@@ -139,6 +139,10 @@ struct AlbumView: View {
               .fontWeight(.medium)
           }
 
+          AlbumLabelLine(albumId: viewModel.album.id)
+            .environmentObject(viewModel)
+            .padding(.top, 2)
+
           HStack(spacing: 20) {
             Button(action: {
               playerViewModel.playItem(

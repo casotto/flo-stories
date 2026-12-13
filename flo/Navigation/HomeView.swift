@@ -14,6 +14,29 @@ struct HomeView: View {
   @State private var showLoginSheet: Bool = false
   /// Debug: `-FLOStoryAutoOpen YES` opens the first story on launch (screenshot loop).
   private static var didAutoOpenStory = false
+  /// Debug: `-FLOLabelAutoOpen <labelgraph id>` or `-FLOAlbumAutoOpen "<id>|<name>|<artist>"` opens that screen
+  /// on launch (label screenshot loop, see docs/labels-design.md).
+  @State private var autoOpenLabelScreen: Bool = false
+
+  @ViewBuilder
+  private var labelAutoOpenDestination: some View {
+    if let labelId = UserDefaults.standard.string(forKey: "FLOLabelAutoOpen") {
+      LabelView(labelId: labelId, name: "Label")
+        .environmentObject(albumViewModel)
+        .environmentObject(playerViewModel)
+        .environmentObject(downloadViewModel)
+    } else if let spec = UserDefaults.standard.string(forKey: "FLOAlbumAutoOpen") {
+      // "<id>|<name>|<artist>": the header shows what a real navigation would pass.
+      let parts = spec.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+      let album = Album(
+        id: parts[0], name: parts.count > 1 ? parts[1] : "",
+        albumArtist: parts.count > 2 ? parts[2] : "", artist: parts.count > 2 ? parts[2] : "")
+      AlbumView(viewModel: albumViewModel)
+        .environmentObject(playerViewModel)
+        .environmentObject(downloadViewModel)
+        .onAppear { albumViewModel.setActiveAlbum(album: album) }
+    }
+  }
 
   @EnvironmentObject var floooViewModel: FloooViewModel
   @EnvironmentObject var albumViewModel: AlbumViewModel
@@ -352,6 +375,9 @@ struct HomeView: View {
       .navigationDestination(for: StoryRoute.self) { route in
         StoryRouteView(route: route)
       }
+      .navigationDestination(isPresented: $autoOpenLabelScreen) {
+        labelAutoOpenDestination
+      }
       .onAppear {
         #if DEBUG
           // `-FLOStoryAutoOpen YES` opens the first story, `-FLOStoryAutoOpen list` the list.
@@ -367,6 +393,11 @@ struct HomeView: View {
               libraryRouter.homePath.append(StoryRoute.list)
               libraryRouter.homePath.append(StoryRoute.reader(storyId: story.id))
             }
+          }
+          if (UserDefaults.standard.string(forKey: "FLOLabelAutoOpen") != nil
+            || UserDefaults.standard.string(forKey: "FLOAlbumAutoOpen") != nil) && !autoOpenLabelScreen
+          {
+            autoOpenLabelScreen = true
           }
         #endif
       }

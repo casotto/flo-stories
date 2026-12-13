@@ -1,0 +1,151 @@
+//
+//  LabelService.swift
+//  flo
+//
+//  Record labels come from labelgraph, a read-only service on the tower
+//  (projects/labelgraph): MusicBrainz labels for every album that has a
+//  MusicBrainz release ID. Tailnet only. Design: docs/labels-design.md.
+//
+
+import Foundation
+
+struct LabelRef: Codable, Hashable, Identifiable {
+  let id: String
+  let name: String
+  let type: String?
+  let catno: String
+}
+
+struct LabelInfo: Codable {
+  let id: String
+  let name: String
+  let type: String?
+  let country: String?
+  let begin: String?
+  let end: String?
+  let discogsId: String?
+}
+
+struct LabelAlbum: Codable, Identifiable {
+  let ndId: String
+  let name: String
+  let artist: String
+  let year: Int?
+  let catno: String
+  /// A loose track: Navidrome lists it as an album, but it is one or a few tracks borrowed into
+  /// a compilation folder. Older servers don't send it.
+  var loose: Bool? = nil
+  var id: String { ndId }
+  var isLoose: Bool { loose ?? false }
+}
+
+struct LabelRosterEntry: Codable, Identifiable {
+  let artist: String
+  let albums: Int
+  var id: String { artist }
+}
+
+struct LabelRelation: Codable, Identifiable {
+  let otherId: String
+  let otherName: String?
+  let type: String
+  let direction: String
+  var id: String { otherId + type + direction }
+}
+
+struct LabelPage: Codable {
+  let label: LabelInfo
+  let albums: [LabelAlbum]
+  let roster: [LabelRosterEntry]
+  let relations: [LabelRelation]
+}
+
+enum LabelServiceError: Error {
+  case notFound
+  case badURL
+}
+
+final class LabelService {
+  static let shared = LabelService()
+  static let defaultBaseURL = "https://tower.taild152e4.ts.net:5226"
+
+  /// `-labelgraphURL http://127.0.0.1:5225` as a launch argument overrides it too
+  /// (UserDefaults argument domain), which is how the simulator reaches it through an SSH tunnel.
+  var baseURL: String {
+    let stored = UserDefaults.standard.string(forKey: UserDefaultsKeys.labelgraphURL) ?? ""
+    let trimmed = stored.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmed.isEmpty ? Self.defaultBaseURL : trimmed
+  }
+
+  private let session: URLSession
+  private let decoder: JSONDecoder = {
+    let d = JSONDecoder()
+    d.keyDecodingStrategy = .convertFromSnakeCase
+    return d
+  }()
+  private let lock = NSLock()
+  private var albumCache: [String: [LabelRef]] = [:]
+
+  private var isMock: Bool { ProcessInfo.processInfo.arguments.contains("-UITestMockLabels") }
+
+  init(session: URLSession? = nil) {
+    if let session {
+      self.session = session
+    } else {
+      let config = URLSessionConfiguration.default
+      config.timeoutIntervalForRequest = 8
+      self.session = URLSession(configuration: config)
+    }
+  }
+
+  func labels(forAlbum albumId: String) async throws -> [LabelRef] {
+    if isMock { return MockLabels.albumLabels }
+    if let cached = lock.withLock({ albumCache[albumId] }) { return cached }
+    let refs: [LabelRef] = try await get("/albums/\(escape(albumId))/labels")
+    lock.withLock { albumCache[albumId] = refs }
+    return refs
+  }
+
+  func label(id: String) async throws -> LabelPage {
+    if isMock { return MockLabels.page }
+    return try await get("/labels/\(escape(id))")
+  }
+
+  private func escape(_ s: String) -> String {
+    s.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? s
+  }
+
+  private func get<T: Decodable>(_ path: String) async throws -> T {
+    guard let url = URL(string: baseURL + path) else { throw LabelServiceError.badURL }
+    let (data, response) = try await session.data(from: url)
+    if let http = response as? HTTPURLResponse, http.statusCode == 404 { throw LabelServiceError.notFound }
+    if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+      throw URLError(.badServerResponse)
+    }
+    return try decoder.decode(T.self, from: data)
+  }
+}
+
+/// Canned data for UI tests and screenshots (`-UITestMockLabels`).
+enum MockLabels {
+  static let albumLabels = [LabelRef(id: "mock-warp", name: "Warp", type: "Original Production", catno: "WARP21")]
+  static let page = LabelPage(
+    label: LabelInfo(
+      id: "mock-warp", name: "Warp", type: "Original Production", country: "GB", begin: "1989", end: nil,
+      discogsId: "23528"),
+    albums: [
+      LabelAlbum(ndId: "mock-1", name: "Artificial Intelligence", artist: "Various Artists", year: 1992, catno: "WARP6"),
+      LabelAlbum(ndId: "mock-2", name: "Selected Ambient Works 85-92", artist: "Aphex Twin", year: 1992, catno: "WARP21"),
+      LabelAlbum(ndId: "mock-3", name: "Music Has the Right to Children", artist: "Boards of Canada", year: 1998, catno: "WARP55"),
+      LabelAlbum(ndId: "mock-4", name: "Windowlicker", artist: "Aphex Twin", year: 1999, catno: "WAP105", loose: true),
+      LabelAlbum(ndId: "mock-4", name: "Tender Buttons", artist: "Broadcast", year: 2005, catno: "WARP135"),
+    ],
+    roster: [
+      LabelRosterEntry(artist: "Aphex Twin", albums: 1),
+      LabelRosterEntry(artist: "Boards of Canada", albums: 1),
+      LabelRosterEntry(artist: "Broadcast", albums: 1),
+      LabelRosterEntry(artist: "Various Artists", albums: 1),
+    ],
+    relations: [LabelRelation(otherId: "mock-arcola", otherName: "Arcola", type: "imprint", direction: "backward")]
+  )
+}

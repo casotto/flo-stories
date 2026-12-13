@@ -340,6 +340,8 @@ struct PreferencesView: View {
           }
         }
 
+        LabelServerSection()
+
         if UIApplication.shared.supportsAlternateIcons {
           Section(header: Text("App Icon")) {
             ScrollView(.horizontal, showsIndicators: false) {

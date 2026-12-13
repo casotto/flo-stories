@@ -1,6 +1,8 @@
-# Labels as a first-class dimension in flo-stories
+# Record labels as a first-class dimension in flo-stories
 
 *Design discussion, 2026-12-12. No code yet. Annotate each proposal; the ★ option is my recommendation.*
+
+"Label" in this doc always means **record label**: the company that released the album (Warp, 4AD, Blue Note), as on Discogs. It never means a user-made tag.
 
 ## 1. What you have today (measured, read-only on the Navidrome DB)
 
@@ -85,12 +87,15 @@ Sections, in this order, each hidden when empty:
 - **F2 ListenBrainz similar-artists aggregated per label.** Label X is similar to label Y if their rosters are similar. It's richer, but needs the LB similarity dataset, so do it after F1.
 - **F3 Your own listens.** Labels you play a lot together. Your scrobbles already go somewhere, so this is a personal "label affinity", good later for a "labels you love" home rail.
 
-## 9. Open questions for you
+## 9. Decisions (review of 2026-12-13)
 
-1. Should the "Missing from your library" section exist, or should the label page show only what you own?
-2. Should a multi-label release (co-release, licensed reissue) appear under both labels, or only the primary one?
-3. Distributors (e.g. "Universal", "[PIAS]"): hide them by default, or keep them as browsable parents?
-4. Self-released / "Not On Label": show the artist as its own label, or drop it?
+All ★ recommendations are accepted: A1, B1, C1, D1 + D2, F1 first.
+
+1. **"Missing from your library" is shown** on the label page.
+2. **A multi-label release appears under every label** it lists.
+3. **Distributors are hidden** by default.
+4. **Self-released / "Not On Label" is dropped.** Such an album gets no label.
+5. **Scope: only albums with a MusicBrainz release ID get labels** (2026-12-13). This replaces A1's tag-string fallback. Albums without an MBID get no label; Picard tagging for them was considered and left out.
 
 ## 10. Suggested order if you go ahead
 
