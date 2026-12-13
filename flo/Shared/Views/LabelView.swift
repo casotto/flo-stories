@@ -20,6 +20,8 @@ struct LabelView: View {
 
   @State private var page: LabelPage?
   @State private var failure: String?
+  /// Collapsed by default. `-FLOLabelExpandLoose YES` opens it (screenshot loop).
+  @State private var showLooseTracks = UserDefaults.standard.bool(forKey: "FLOLabelExpandLoose")
 
   private var columns: [GridItem] {
     Array(repeating: GridItem(.flexible(), spacing: 10), count: horizontalSizeClass == .regular ? 4 : 2)
@@ -56,17 +58,14 @@ struct LabelView: View {
             .accessibilityIdentifier("labelSubtitle")
         }
 
-        sectionHeader("In your library", count: page.albums.count)
+        let albums = page.albums.filter { !$0.isLoose }
+        let looseTracks = page.albums.filter { $0.isLoose }
+        sectionHeader("In your library", count: albums.count)
         LazyVGrid(columns: columns, spacing: 10) {
-          ForEach(page.albums) { item in
-            let album = Album(
-              id: item.ndId, name: item.name, albumArtist: item.artist, artist: item.artist,
-              minYear: item.year ?? 0)
+          ForEach(albums) { item in
+            let album = Self.album(item)
             NavigationLink {
-              AlbumView(viewModel: albumViewModel)
-                .environmentObject(downloadViewModel)
-                .environmentObject(playerViewModel)
-                .onAppear { albumViewModel.setActiveAlbum(album: album) }
+              albumDestination(album)
             } label: {
               // The catalog number sits in the tile's own bottom padding, aligned with its title.
               AlbumsView(viewModel: albumViewModel, album: album)
@@ -85,6 +84,10 @@ struct LabelView: View {
           }
         }
         .padding(.horizontal, 10)
+
+        if !looseTracks.isEmpty {
+          looseTracksSection(looseTracks)
+        }
 
         if !page.roster.isEmpty {
           sectionHeader("Artists", count: page.roster.count)
@@ -117,6 +120,59 @@ struct LabelView: View {
       .padding(.top, 8)
       .playerBottomPadding(active: 90, inactive: 12)
     }
+  }
+
+  private static func album(_ item: LabelAlbum) -> Album {
+    Album(
+      id: item.ndId, name: item.name, albumArtist: item.artist, artist: item.artist,
+      minYear: item.year ?? 0)
+  }
+
+  private func albumDestination(_ album: Album) -> some View {
+    AlbumView(viewModel: albumViewModel)
+      .environmentObject(downloadViewModel)
+      .environmentObject(playerViewModel)
+      .onAppear { albumViewModel.setActiveAlbum(album: album) }
+  }
+
+  /// Tracks of this label that sit in your compilation folders: listed apart, collapsed, as rows
+  /// without covers (their cover is the compilation's).
+  private func looseTracksSection(_ items: [LabelAlbum]) -> some View {
+    DisclosureGroup(isExpanded: $showLooseTracks) {
+      VStack(alignment: .leading, spacing: 0) {
+        ForEach(items) { item in
+          NavigationLink {
+            albumDestination(Self.album(item))
+          } label: {
+            HStack {
+              VStack(alignment: .leading, spacing: 2) {
+                Text(item.name).customFont(.body).lineLimit(1)
+                Text([item.artist, item.catno].filter { !$0.isEmpty }.joined(separator: " · "))
+                  .customFont(.subheadline).foregroundColor(.secondary).lineLimit(1)
+              }
+              Spacer()
+              Image(systemName: "chevron.right").font(.footnote).foregroundColor(.secondary)
+            }
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          Divider()
+        }
+      }
+    } label: {
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
+        Text("On your compilations")
+          .customFont(.title3).fontWeight(.bold)
+          .foregroundColor(.primary)
+        Text("\(items.count)")
+          .customFont(.subheadline)
+          .foregroundColor(.secondary)
+      }
+    }
+    .tint(.secondary)
+    .padding(.horizontal, 16)
+    .accessibilityIdentifier("labelLooseTracks")
   }
 
   @ViewBuilder

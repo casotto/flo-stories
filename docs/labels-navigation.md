@@ -38,6 +38,10 @@ One line under genre and year: **label · catalog number**, in the accent colour
 
 ![Label page](screens/labels-mock-page.png)
 
+**On your compilations** (collapsed, under the album grid): tracks of this label that sit only in a compilation folder named after something else (for example `Compilations/The Biggest Prize in Sport/`). Navidrome lists each one as an album, but you own one or a few tracks, and the cover is the compilation's. They appear as rows without covers, and they don't count toward the album total or the Artists list. Real data, Kill Rock Stars:
+
+![Loose tracks section](screens/labels-real-loose.png)
+
 Top to bottom:
 
 1. **Name** as the large title, and one subtitle line: type · country · years (`Original Production · GB · since 1989`).

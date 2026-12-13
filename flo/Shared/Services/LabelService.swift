@@ -32,7 +32,11 @@ struct LabelAlbum: Codable, Identifiable {
   let artist: String
   let year: Int?
   let catno: String
+  /// A loose track: Navidrome lists it as an album, but it is one or a few tracks borrowed into
+  /// a compilation folder. Older servers don't send it.
+  var loose: Bool? = nil
   var id: String { ndId }
+  var isLoose: Bool { loose ?? false }
 }
 
 struct LabelRosterEntry: Codable, Identifiable {
@@ -133,6 +137,7 @@ enum MockLabels {
       LabelAlbum(ndId: "mock-1", name: "Artificial Intelligence", artist: "Various Artists", year: 1992, catno: "WARP6"),
       LabelAlbum(ndId: "mock-2", name: "Selected Ambient Works 85-92", artist: "Aphex Twin", year: 1992, catno: "WARP21"),
       LabelAlbum(ndId: "mock-3", name: "Music Has the Right to Children", artist: "Boards of Canada", year: 1998, catno: "WARP55"),
+      LabelAlbum(ndId: "mock-4", name: "Windowlicker", artist: "Aphex Twin", year: 1999, catno: "WAP105", loose: true),
       LabelAlbum(ndId: "mock-4", name: "Tender Buttons", artist: "Broadcast", year: 2005, catno: "WARP135"),
     ],
     roster: [
