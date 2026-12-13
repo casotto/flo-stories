@@ -11,6 +11,8 @@ struct HomeView: View {
   @ObservedObject var viewModel: AuthViewModel
   @ObservedObject private var networkMonitor = NetworkMonitor.shared
   @State private var showLoginSheet: Bool = false
+  /// Debug: `-FLOStoryAutoOpen YES` opens the first story on launch (screenshot loop).
+  @State private var autoOpenStory: Bool = false
 
   @EnvironmentObject var floooViewModel: FloooViewModel
   @EnvironmentObject var albumViewModel: AlbumViewModel
@@ -119,6 +121,21 @@ struct HomeView: View {
                 }
               }
             }
+
+            NavigationLink {
+              StoriesListView()
+            } label: {
+              StatCard(
+                title: "Stories",
+                value: "Read & listen",
+                icon: "book.pages",
+                color: .orange,
+                isWide: true,
+                showArrow: true
+              )
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("home-stories")
 
             Text("Listening Activity (all time)").customFont(.title2).fontWeight(.bold)
               .multilineTextAlignment(.leading)
@@ -330,6 +347,16 @@ struct HomeView: View {
           .environmentObject(albumViewModel)
           .environmentObject(playerViewModel)
           .environmentObject(downloadViewModel)
+      }
+      .navigationDestination(isPresented: $autoOpenStory) {
+        if let story = StoryLibrary.stories.first { StoryReaderView(story: story) }
+      }
+      .onAppear {
+        #if DEBUG
+          if UserDefaults.standard.bool(forKey: "FLOStoryAutoOpen") && !autoOpenStory {
+            autoOpenStory = true
+          }
+        #endif
       }
       #if targetEnvironment(macCatalyst)
         .catalystAwareNavigationTitle("Home")
