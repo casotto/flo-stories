@@ -138,6 +138,8 @@ struct HomeView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("home-stories")
 
+            LovedHomeCard()
+
             Text("Listening Activity (all time)").customFont(.title2).fontWeight(.bold)
               .multilineTextAlignment(.leading)
 
