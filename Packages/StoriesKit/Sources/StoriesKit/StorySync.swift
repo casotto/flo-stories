@@ -202,7 +202,9 @@ public struct StorySyncer: Sendable {
           manifest.entries[entry.id] = .init(updatedAt: entry.updatedAt, etag: cached?.etag)
         case 200:
           let text = String(decoding: body, as: UTF8.self)
-          guard (try? StoryParser.parse(text)) != nil else {
+          // The index id names the cache file; the front matter id is what the app
+          // keys stories by. They must agree, or two files could share one id.
+          guard let parsed = try? StoryParser.parse(text), parsed.id == entry.id else {
             report.skipped.append(entry.id)
             allGood = false
             continue

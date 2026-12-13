@@ -247,7 +247,8 @@ struct LovedView: View {
   // MARK: Formatting
 
   static func storyTitle(_ id: String) -> String {
-    StoryLibrary.stories.first { $0.id == id }?.title ?? id
+    (StoryFeed.shared.stories.first { $0.id == id } ?? StoryLibrary.stories.first { $0.id == id })?
+      .title ?? id
   }
 
   static func counts(_ t: ListeningTally) -> String {
