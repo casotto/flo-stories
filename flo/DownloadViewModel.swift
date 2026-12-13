@@ -219,6 +219,11 @@ class DownloadViewModel: ObservableObject {
               } else {
                 print(error)
                 self?.updateItemStatus(itemId: item.id, status: .failed)
+                // Free the slot, or enough failures (e.g. timeouts on a slow
+                // server) stall the whole queue with items left waiting.
+                self?.currentDownloads.remove(item.id)
+                self?.activeDownloads.removeValue(forKey: item.id)
+                self?.processQueue()
               }
             }
           }
