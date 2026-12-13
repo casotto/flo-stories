@@ -350,11 +350,19 @@ struct HomeView: View {
           .environmentObject(downloadViewModel)
       }
       .navigationDestination(isPresented: $autoOpenStory) {
-        if let story = StoryLibrary.stories.first { StoryReaderView(story: story) }
+        // `-FLOStoryAutoOpen list` opens the Stories list instead of the first story.
+        if UserDefaults.standard.string(forKey: "FLOStoryAutoOpen") == "list" {
+          StoriesListView()
+        } else if let story = StoryFeed.shared.stories.first {
+          StoryReaderView(story: story)
+        }
       }
       .onAppear {
         #if DEBUG
-          if UserDefaults.standard.bool(forKey: "FLOStoryAutoOpen") && !autoOpenStory {
+          let autoOpen = UserDefaults.standard.string(forKey: "FLOStoryAutoOpen")
+          if (autoOpen == "list" || UserDefaults.standard.bool(forKey: "FLOStoryAutoOpen"))
+            && !autoOpenStory
+          {
             autoOpenStory = true
           }
         #endif
