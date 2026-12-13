@@ -35,12 +35,15 @@ Built and checked locally: `Tools/build-ipa.sh 0.0.1 1` gives a 17.5 MB IPA with
 ! git -C /Users/mcasotto/ios_app/flo-stories push origin main
 ```
 
+**Released 0.1.0 on 2026-12-13** (build 620; build numbers count upstream history too). `gh repo set-default casotto/flo-stories` is set: without it `gh` targets the `upstream` remote (kepelet/flo) and release creation fails with a misleading "workflow scope may be required".
+
 Feather source: `https://raw.githubusercontent.com/casotto/flo-stories/main/altstore-source.json` (raw cache lags about 5 minutes). Before the first install, follow `miniapp-sideload`: the bundle ID is distinct from flo, noop and weightlog, and this app does not touch Apple Health.
 
 Constraints (company hooks, do not work around them):
 - Claude cannot `git push` to `main`.
 - Any command containing `rm -rf` is blocked, even inside a heredoc that writes a script. Stage into `mktemp -d` instead.
 - Commit or push only when the user asks; they asked for this commit.
+- Other sessions write into `docs/` (e.g. `labels-design.md`). Stage files by name, never `git add -A`.
 
 ## Plan
 
