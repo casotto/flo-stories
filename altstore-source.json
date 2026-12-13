@@ -1,0 +1,46 @@
+{
+  "name": "Flo Stories",
+  "identifier": "dev.miniapps.flostories.source",
+  "sourceURL": "https://raw.githubusercontent.com/casotto/flo-stories/main/altstore-source.json",
+  "subtitle": "Stories you can listen to",
+  "iconURL": "https://raw.githubusercontent.com/casotto/flo-stories/main/icon.png",
+  "description": "A Navidrome player (fork of flo) with long-form stories that play your own library, offline.",
+  "website": "https://github.com/casotto/flo-stories",
+  "tintColor": "2B2A5C",
+  "apps": [
+    {
+      "name": "Flo Stories",
+      "bundleIdentifier": "dev.miniapps.flostories",
+      "developerName": "Mini Apps",
+      "subtitle": "Read and listen, offline",
+      "localizedDescription": "A Navidrome player (fork of flo) with stories: text with album cards that play from your library.",
+      "iconURL": "https://raw.githubusercontent.com/casotto/flo-stories/main/icon.png",
+      "tintColor": "2B2A5C",
+      "category": "entertainment",
+      "screenshotURLs": [],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "buildVersion": "620",
+          "date": "2026-12-13",
+          "localizedDescription": "Flo Stories 0.1.0",
+          "downloadURL": "https://github.com/casotto/flo-stories/releases/download/v0.1.0/FloStories-unsigned-v0.1.0.ipa",
+          "size": 17543636,
+          "minOSVersion": "16.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      },
+      "version": "0.1.0",
+      "buildVersion": "620",
+      "versionDate": "2026-12-13",
+      "versionDescription": "Flo Stories 0.1.0",
+      "downloadURL": "https://github.com/casotto/flo-stories/releases/download/v0.1.0/FloStories-unsigned-v0.1.0.ipa",
+      "size": 17543636,
+      "minOSVersion": "16.0"
+    }
+  ],
+  "news": []
+}
