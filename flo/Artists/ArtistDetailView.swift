@@ -271,7 +271,7 @@ struct ArtistDetailView: View {
     }
     #if DEBUG
       .background(debugAlbumLink)
-      .task(id: offlineRows.count) { debugOpenAlbumIfAsked() }
+      .task(id: offlineRows.filter(\.isDownloaded).count) { debugOpenAlbumIfAsked() }
     #endif
     .onReceive(artistDetailViewModel.playableSongs) { songs in
       if songs.isEmpty {
