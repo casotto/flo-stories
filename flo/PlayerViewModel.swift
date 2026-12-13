@@ -9,6 +9,7 @@ import AVFoundation
 import Combine
 import CoreData
 import MediaPlayer
+import StoriesKit
 import SwiftUI
 import os
 
@@ -139,6 +140,23 @@ class PlayerViewModel: ObservableObject {
   private var scrobbleThreshold = 0.5
   private var hasTriggeredCache: Bool = false
 
+  // MARK: - Listening log (Flo Stories)
+  /// Writes start/skip/complete/repeat events to a JSON-lines file; see
+  /// `ListeningTracker` in StoriesKit. Independent of scrobbling and `HistoryEntity`.
+  let listeningLog = ListeningLog(fileURL: ListeningLog.defaultFileURL())
+  let listeningTracker = ListeningTracker()
+  /// The player item the tracker follows; ticks from any other item are ignored.
+  var listeningItem: AVPlayerItem?
+  /// Story set by the reader for the next queue it starts (one-shot).
+  var pendingStoryId: String?
+  /// Story the current queue was started from, and the albums it queued.
+  var storyContext: ListeningStoryContext?
+  /// Navidrome artist id per album id, learned from played `Album`s (songs lack it).
+  var artistIdByAlbumId: [String: String] = [:]
+  #if DEBUG
+    var debugSkippedSongIds: Set<String> = []
+  #endif
+
   /// Never-trapping now-playing accessor. Views (and cover-art / CarPlay /
   /// Watch readers) evaluate this during the teardown window after the queue
   /// empties but before the presence gates flip — returning a blank sentinel
@@ -197,6 +215,7 @@ class PlayerViewModel: ObservableObject {
     if !lastPlayData.isEmpty && queueActiveIdx < lastPlayData.count {
       self.progress = UserDefaultsManager.nowPlayingProgress
       self.playbackMode = UserDefaultsManager.playbackMode
+      self.restoreStoryContext()
       self.addToQueue(
         idx: UserDefaultsManager.queueActiveIdx, item: lastPlayData, playAudio: false)
 
@@ -211,6 +230,7 @@ class PlayerViewModel: ObservableObject {
     }
 
     self.setupRemoteCommandCenter()
+    self.startListeningLog()
   }
 
   func observeInterruptionNotifications() {
@@ -588,6 +608,7 @@ class PlayerViewModel: ObservableObject {
   }
 
   func addToQueue(idx: Int, item: [QueueEntity], playAudio: Bool = true) {
+    if playAudio { self.consumePlayContext(queue: item) }
     self.activeQueueIdx = idx
     self.queue = item
     self.setNowPlaying(playAudio: playAudio)
@@ -854,6 +875,7 @@ class PlayerViewModel: ObservableObject {
       playbackDuration: playbackDuration)
 
     FloooViewModel.shared.setNowPlayingToScrobbleServer(nowPlaying: self.nowPlaying)
+    self.listeningTrackChanged(to: item)
 
     if isLRCLIBEnabled && !isLiveRadio {
       self.fetchLyrics()
@@ -1249,6 +1271,7 @@ class PlayerViewModel: ObservableObject {
       self.currentTimeString = timeString(for: currentTime)
 
       self.persistProgressThrottled()
+      self.listeningTick(currentTime: currentTime)
 
       if self.isLRCLIBEnabled {
         self.updateCurrentLyricsLine(currentTime: currentTime)
@@ -1470,6 +1493,7 @@ class PlayerViewModel: ObservableObject {
   func stop() {
     cancelCrossfade()
     player?.pause()
+    listeningFinish()
     player?.seek(to: CMTime.zero)
 
     self.isFinished = true
@@ -1490,6 +1514,7 @@ class PlayerViewModel: ObservableObject {
       seconds: progress * totalDuration, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
 
     player?.seek(to: newTime)
+    listeningTracker.seek(to: progress * totalDuration)
 
     self.updateNowPlayingInfo(progress: progress, rate: 1.0)
 
@@ -1512,12 +1537,14 @@ class PlayerViewModel: ObservableObject {
   }
 
   func playBySong<T: Playable>(idx: Int, item: T, isFromLocal: Bool) {
+    learnArtistId(from: item)
     let queue = PlaybackService.shared.addToQueue(item: item, isFromLocal: isFromLocal)
 
     self.addToQueue(idx: idx, item: queue)
   }
 
   func playItem<T: Playable>(item: T, isFromLocal: Bool) {
+    learnArtistId(from: item)
     let queue = PlaybackService.shared.addToQueue(item: item, isFromLocal: isFromLocal)
 
     self.addToQueue(idx: 0, item: queue)
@@ -1529,6 +1556,7 @@ class PlayerViewModel: ObservableObject {
     }
 
     cancelCrossfade()
+    listeningRadioStarted()
 
     let item = radio.toPlayable()
     let queue = PlaybackService.shared.addToQueue(item: item, isFromLocal: false)
@@ -1578,6 +1606,7 @@ class PlayerViewModel: ObservableObject {
   }
 
   func shuffleItem<T: Playable>(item: T, isFromLocal: Bool) {
+    learnArtistId(from: item)
     var shuffledItem = item
     shuffledItem.songs.shuffle()
 
@@ -2198,3 +2227,160 @@ class PlayerViewModel: ObservableObject {
     }
   }
 }
+
+// MARK: - Listening log (Flo Stories)
+
+/// The story a queue was started from. Songs count for the story only while they
+/// belong to the albums it queued, so tracks appended later from elsewhere do not.
+struct ListeningStoryContext: Codable {
+  let storyId: String
+  let albumIds: Set<String>
+}
+
+extension PlayerViewModel {
+  private static let storyContextKey = "FLOListeningStoryContext"
+
+  /// Call right before `playItem` to attribute that queue to a story. The context is
+  /// consumed by the next queue that starts playing; any queue started without it
+  /// (library, search, CarPlay, Watch) clears the story.
+  func setNextPlayContext(storyId: String?) {
+    pendingStoryId = storyId
+  }
+
+  func consumePlayContext(queue: [QueueEntity]) {
+    if let storyId = pendingStoryId {
+      storyContext = ListeningStoryContext(
+        storyId: storyId, albumIds: Set(queue.compactMap { $0.albumId }))
+    } else {
+      storyContext = nil
+    }
+    pendingStoryId = nil
+    if let storyContext, let data = try? JSONEncoder().encode(storyContext) {
+      UserDefaults.standard.set(data, forKey: Self.storyContextKey)
+    } else {
+      UserDefaults.standard.removeObject(forKey: Self.storyContextKey)
+    }
+  }
+
+  /// After a relaunch the restored queue keeps its story.
+  func restoreStoryContext() {
+    guard let data = UserDefaults.standard.data(forKey: Self.storyContextKey) else { return }
+    storyContext = try? JSONDecoder().decode(ListeningStoryContext.self, from: data)
+  }
+
+  func learnArtistId<T: Playable>(from item: T) {
+    if let album = item as? Album, !album.id.isEmpty, !album.resolvedArtistId.isEmpty {
+      artistIdByAlbumId[album.id] = album.resolvedArtistId
+    }
+  }
+
+  func startListeningLog() {
+    let log = listeningLog
+    let tracker = listeningTracker
+    log.readAll(callbackQueue: .main) { events in
+      tracker.seed(recentStarts: ListeningTracker.lastStarts(in: events))
+      #if DEBUG
+        // `-FLOLogDump YES` prints the file path and the latest events at launch.
+        if UserDefaults.standard.bool(forKey: "FLOLogDump") {
+          print("[ListeningLog] \(log.fileURL.path) (\(events.count) events)")
+          let encoder = JSONEncoder()
+          encoder.dateEncodingStrategy = .iso8601
+          encoder.outputFormatting = [.sortedKeys]
+          for e in events.suffix(30) {
+            if let d = try? encoder.encode(e) { print("[ListeningLog] " + String(decoding: d, as: UTF8.self)) }
+          }
+        }
+      #endif
+    }
+  }
+
+  private func currentStoryId() -> String? {
+    guard let storyContext, let albumId = nowPlaying.albumId,
+      storyContext.albumIds.contains(albumId)
+    else { return nil }
+    return storyContext.storyId
+  }
+
+  private func listeningTrack() -> ListeningTrack? {
+    guard hasNowPlaying(), !isLiveRadio, let songId = nowPlaying.id, !songId.isEmpty else {
+      return nil
+    }
+    let albumId = nowPlaying.albumId
+    return ListeningTrack(
+      songId: songId, albumId: albumId, artistId: albumId.flatMap { artistIdByAlbumId[$0] },
+      duration: nowPlaying.duration, title: nowPlaying.songName, artist: nowPlaying.artistName,
+      album: nowPlaying.albumName)
+  }
+
+  /// Where the outgoing item really is: its own clock, or the last tick if the item
+  /// no longer reports one.
+  private func listeningFinalPosition(of item: AVPlayerItem?) -> Double? {
+    let itemTime = item.map { CMTimeGetSeconds($0.currentTime()) }
+    let candidates = [itemTime, listeningTracker.position].compactMap { $0 }.filter(\.isFinite)
+    return candidates.max()
+  }
+
+  /// Called from `applyCommonTrackState`: every manual swap, gapless advance and
+  /// crossfade promotion passes through it.
+  func listeningTrackChanged(to item: AVPlayerItem) {
+    let events = listeningTracker.setTrack(
+      listeningTrack(), storyId: currentStoryId(),
+      finalPosition: listeningFinalPosition(of: listeningItem), at: Date())
+    listeningItem = item
+    record(events)
+  }
+
+  func listeningTick(currentTime: Double) {
+    guard let item = listeningItem, player?.currentItem === item, !isLiveRadio else { return }
+    record(listeningTracker.tick(position: currentTime, isPlaying: isPlaying, at: Date()))
+    #if DEBUG
+      debugListeningDrive()
+    #endif
+  }
+
+  /// End of queue, queue cleared: close the play, keep the song current.
+  func listeningFinish() {
+    let position = listeningFinalPosition(of: listeningItem)
+    record(listeningTracker.finish(finalPosition: position, at: Date()))
+  }
+
+  func listeningRadioStarted() {
+    record(
+      listeningTracker.setTrack(
+        nil, storyId: nil, finalPosition: listeningFinalPosition(of: listeningItem), at: Date()))
+    listeningItem = nil
+    pendingStoryId = nil
+    storyContext = nil
+    UserDefaults.standard.removeObject(forKey: Self.storyContextKey)
+  }
+
+  private func record(_ events: [ListeningEvent]) {
+    guard !events.isEmpty else { return }
+    listeningLog.append(events)
+    #if DEBUG
+      for e in events {
+        playerLog_listening.debug(
+          "listening \(e.event.rawValue, privacy: .public) '\(e.title ?? e.songId, privacy: .public)' pos=\(e.position) played=\(e.played ?? -1) story=\(e.storyId ?? "-", privacy: .public)"
+        )
+      }
+    #endif
+  }
+
+  #if DEBUG
+    /// Debug driver for the simulator, so skip events come quickly:
+    /// `-FLOListenSkipAfter N` skips each song at an odd queue index once after N s
+    /// heard; songs at even indexes play to the end (pair it with a short first
+    /// track, e.g. Inferno's 36 s "Introit", and `-playbackVolume 0`).
+    private func debugListeningDrive() {
+      let skipAfter = UserDefaults.standard.double(forKey: "FLOListenSkipAfter")
+      if skipAfter > 0, activeQueueIdx % 2 == 1, let songId = nowPlaying.id,
+        !debugSkippedSongIds.contains(songId), listeningTracker.playedSeconds >= skipAfter
+      {
+        debugSkippedSongIds.insert(songId)
+        DispatchQueue.main.async { self.nextSong() }
+      }
+    }
+  #endif
+}
+
+private let playerLog_listening = Logger(subsystem: "dev.miniapps.flostories", category: "listening")

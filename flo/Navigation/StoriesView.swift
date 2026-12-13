@@ -76,7 +76,7 @@ struct StoryReaderView: View {
             case .paragraph(let s):
               StoryInlineText(markdown: s)
             case .album(let ref):
-              StoryAlbumBlock(ref: ref)
+              StoryAlbumBlock(ref: ref, storyId: story.id)
             case .track(let ref):
               StoryTrackRow(ref: ref)
             }
@@ -133,6 +133,7 @@ struct StoryTrackRow: View {
 
 struct StoryAlbumBlock: View {
   let ref: StoryAlbumRef
+  var storyId: String? = nil
 
   @EnvironmentObject var albumViewModel: AlbumViewModel
   @EnvironmentObject var playerViewModel: PlayerViewModel
@@ -227,6 +228,7 @@ struct StoryAlbumBlock: View {
       var local = album
       local.songs = AlbumService.shared.getSongsByAlbumId(albumId: album.id)
       if !local.songs.isEmpty {
+        playerViewModel.setNextPlayContext(storyId: storyId)
         playerViewModel.playItem(item: local, isFromLocal: true)
         return
       }
@@ -240,6 +242,7 @@ struct StoryAlbumBlock: View {
         remote.songs = songs.sorted {
           ($0.discNumber, $0.trackNumber) < ($1.discNumber, $1.trackNumber)
         }
+        playerViewModel.setNextPlayContext(storyId: storyId)
         playerViewModel.playItem(item: remote, isFromLocal: false)
       }
     }
