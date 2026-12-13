@@ -17,16 +17,44 @@ public struct OfflineAlbumEntry: Codable, Hashable {
   }
 }
 
+/// An artist of a saved story whose info and album list were cached for offline
+/// (see `OfflineArtistCache`).
+public struct OfflineArtistEntry: Codable, Hashable {
+  /// The Navidrome artist id at the time of saving.
+  public let artistID: String
+  public let name: String
+
+  public init(artistID: String, name: String) {
+    self.artistID = artistID
+    self.name = name
+  }
+}
+
 /// A story the user saved for offline, with the albums it resolved to when saved.
 public struct OfflineStoryEntry: Codable, Hashable {
   public let storyID: String
   public var savedAt: Date
   public var albums: [OfflineAlbumEntry]
+  /// Artists of the saved albums (S6). Missing in manifests written before S6.
+  public var artists: [OfflineArtistEntry]
 
-  public init(storyID: String, savedAt: Date, albums: [OfflineAlbumEntry]) {
+  public init(
+    storyID: String, savedAt: Date, albums: [OfflineAlbumEntry], artists: [OfflineArtistEntry] = []
+  ) {
     self.storyID = storyID
     self.savedAt = savedAt
     self.albums = albums
+    self.artists = artists
+  }
+
+  private enum CodingKeys: String, CodingKey { case storyID, savedAt, albums, artists }
+
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    storyID = try c.decode(String.self, forKey: .storyID)
+    savedAt = try c.decode(Date.self, forKey: .savedAt)
+    albums = try c.decode([OfflineAlbumEntry].self, forKey: .albums)
+    artists = try c.decodeIfPresent([OfflineArtistEntry].self, forKey: .artists) ?? []
   }
 }
 
@@ -49,6 +77,24 @@ public struct OfflineManifest: Codable, Equatable {
       entry.albums.append(album)
     }
     stories[storyID] = entry
+  }
+
+  /// Adds or replaces (by artist id) one artist of a story. Does not touch `savedAt`.
+  public mutating func recordArtist(_ artist: OfflineArtistEntry, storyID: String, at date: Date = Date()) {
+    var entry = stories[storyID] ?? OfflineStoryEntry(storyID: storyID, savedAt: date, albums: [])
+    if let i = entry.artists.firstIndex(where: { $0.artistID == artist.artistID }) {
+      entry.artists[i] = artist
+    } else {
+      entry.artists.append(artist)
+    }
+    stories[storyID] = entry
+  }
+
+  /// Every artist of every saved story, once per artist id.
+  public var allArtists: [OfflineArtistEntry] {
+    var seen = Set<String>()
+    return stories.keys.sorted().flatMap { stories[$0]!.artists }
+      .filter { seen.insert($0.artistID).inserted }
   }
 
   public mutating func remove(storyID: String) { stories[storyID] = nil }

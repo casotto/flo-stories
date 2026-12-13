@@ -530,6 +530,14 @@ class AlbumViewModel: ObservableObject {
       return match
     }
 
+    // Flo Stories (S6): an artist cached with a story saved for offline. Downloaded
+    // albums carry the artist name but no id, so this keeps the artist link offline.
+    if let cached = (hasName ? StoryArtistOffline.shared.record(named: trimmedName) : nil)
+      ?? StoryArtistOffline.shared.cachedRecord(artistID: id)
+    {
+      return cached.artist ?? Artist.placeholder(id: cached.artistID, name: cached.name)
+    }
+
     if !id.isEmpty {
       return Artist.placeholder(id: id, name: hasName ? trimmedName : name)
     }

@@ -195,6 +195,7 @@ struct StoryAlbumBlock: View {
   @ObservedObject private var network = NetworkMonitor.shared
   @ObservedObject private var offline = StoryOfflineController.shared
   @State private var isStarting = false
+  @State private var debugArtist: Artist?
 
   private var isOffline: Bool { !network.isOnline || !network.isServerReachable }
 
@@ -242,8 +243,33 @@ struct StoryAlbumBlock: View {
         {
           play(album)
         }
+        // Debug: `-FLOStoryOpenArtist boardsofcanada` opens that album's artist page
+        // (the same lookup as the artist link in AlbumView).
+        if let album, debugArtist == nil,
+          UserDefaults.standard.string(forKey: "FLOStoryOpenArtist") == StoryResolver.fold(ref.artist)
+        {
+          debugArtist = albumViewModel.artistForNavigation(
+            id: album.resolvedArtistId, name: album.albumArtist)
+        }
       #endif
     }
+    #if DEBUG
+      .background(
+        NavigationLink(
+          isActive: Binding(get: { debugArtist != nil }, set: { if !$0 { debugArtist = nil } })
+        ) {
+          if let debugArtist {
+            ArtistDetailView(artist: debugArtist)
+              .environmentObject(albumViewModel)
+              .environmentObject(playerViewModel)
+              .environmentObject(downloadViewModel)
+          }
+        } label: {
+          EmptyView()
+        }
+        .hidden()
+      )
+    #endif
   }
 
   @ViewBuilder private var card: some View {
@@ -341,6 +367,11 @@ final class StoryOfflineController: ObservableObject {
 
   @Published private(set) var manifest: OfflineManifest
   @Published private(set) var statuses: [String: StoryOfflineStatus] = [:]
+  /// Albums of a save whose track list has not come back yet, per story. While a
+  /// story is here its Save button is disabled (a double tap would enqueue twice).
+  @Published private(set) var pendingSaves: [String: Int] = [:]
+
+  func isSaving(_ story: Story) -> Bool { (pendingSaves[story.id] ?? 0) > 0 }
 
   private let store = OfflineManifestStore(url: OfflineManifestStore.defaultURL())
 
@@ -380,10 +411,15 @@ final class StoryOfflineController: ObservableObject {
     story: Story, albums: [(key: String, album: Album)], albumViewModel: AlbumViewModel,
     downloadViewModel: DownloadViewModel
   ) {
+    guard !isSaving(story), !albums.isEmpty else { return }
+    pendingSaves[story.id] = albums.count
     for (key, album) in albums {
       AlbumService.shared.getSongFromAlbum(id: album.id) { [weak self] result in
         DispatchQueue.main.async {
-          guard let self, case .success(let songs) = result, !songs.isEmpty else { return }
+          guard let self else { return }
+          let left = (self.pendingSaves[story.id] ?? 1) - 1
+          self.pendingSaves[story.id] = left > 0 ? left : nil
+          guard case .success(let songs) = result, !songs.isEmpty else { return }
           var full = album
           full.songs = songs.sorted {
             ($0.discNumber, $0.trackNumber) < ($1.discNumber, $1.trackNumber)
@@ -392,6 +428,7 @@ final class StoryOfflineController: ObservableObject {
             OfflineAlbumEntry(albumKey: key, albumID: album.id, trackIDs: full.songs.map(\.id)),
             storyID: story.id)
           try? self.store.save(self.manifest)
+          self.cacheArtist(of: album, storyID: story.id)
 
           let hasAlbumRecord = !CoreDataManager.shared.getRecordByKey(
             entity: PlaylistEntity.self, key: \PlaylistEntity.id, value: album.id, limit: 1
@@ -400,11 +437,45 @@ final class StoryOfflineController: ObservableObject {
 
           let onDevice = Self.downloadedTrackIDs(albumID: album.id)
           var missing = full
-          missing.songs = full.songs.filter { !onDevice.contains($0.id) }
+          // Leave out tracks already waiting or downloading in flo's queue.
+          let inQueue = Set(
+            downloadViewModel.downloadItems.filter {
+              $0.status == .idle || $0.status == .queued || $0.status == .downloading
+            }.map(\.song.id))
+          missing.songs = full.songs.filter { !onDevice.contains($0.id) && !inQueue.contains($0.id) }
           if !missing.songs.isEmpty { downloadViewModel.addItem(missing) }
           self.refreshStatus(for: story)
         }
       }
+    }
+  }
+}
+
+extension StoryOfflineController {
+  /// S6: records the album's artist with the story and caches its info and album
+  /// list (`StoryArtistOffline`), so the artist page works offline.
+  func cacheArtist(of album: Album, storyID: String) {
+    let id = album.resolvedArtistId
+    guard !id.isEmpty else { return }
+    let name = album.albumArtist.isEmpty ? album.artist : album.albumArtist
+    manifest.recordArtist(OfflineArtistEntry(artistID: id, name: name), storyID: storyID)
+    try? store.save(manifest)
+    StoryArtistOffline.shared.refresh(artistID: id, name: name)
+  }
+
+  /// Stories saved before S6 have albums but no artists, and a cache fetch may have
+  /// failed: cache the missing artists of the saved albums, when online.
+  func backfillArtists(story: Story, albums: [(key: String, album: Album)]) {
+    guard let entry = manifest.entry(for: story.id) else { return }
+    let savedKeys = Set(entry.albums.map(\.albumKey))
+    var known = Set(
+      entry.artists.map(\.artistID).filter {
+        StoryArtistOffline.shared.cachedRecord(artistID: $0) != nil
+      })
+    for (key, album) in albums where savedKeys.contains(key) {
+      let id = album.resolvedArtistId
+      guard !id.isEmpty, known.insert(id).inserted else { continue }
+      cacheArtist(of: album, storyID: story.id)
     }
   }
 }
@@ -484,6 +555,9 @@ struct StoryOfflineBar: View {
       }
     }
     .task(id: albumViewModel.albums.count) {
+      if !isOffline {
+        offline.backfillArtists(story: story, albums: resolvedAlbums)
+      }
       #if DEBUG
         // Debug: `-FLOStoryAutoSave YES` taps "Save" once the library has loaded.
         if UserDefaults.standard.bool(forKey: "FLOStoryAutoSave"), !didAutoSave,
@@ -496,7 +570,7 @@ struct StoryOfflineBar: View {
     }
   }
 
-  private var canSave: Bool { !isOffline && !resolvedAlbums.isEmpty }
+  private var canSave: Bool { !isOffline && !resolvedAlbums.isEmpty && !offline.isSaving(story) }
 
   /// "Save" when nothing is saved; "Resume" when saving stalled (failed or
   /// interrupted downloads); nothing while downloads run or when done.
