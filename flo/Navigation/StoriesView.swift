@@ -3,8 +3,9 @@
 //  flo
 //
 //  Stories: long-form text with embedded album cards that play through flo's
-//  own player. v0: one story built into the app; albums are named by artist
-//  and title and resolved against the Navidrome library at display time.
+//  own player. Stories are Markdown files bundled in StoriesKit (see
+//  StoryParser); albums are named by artist and title and resolved against the
+//  Navidrome library at display time.
 //
 
 import NukeUI
@@ -43,15 +44,19 @@ struct StoryReaderView: View {
       content
         .onAppear {
           if albumViewModel.albums.isEmpty { albumViewModel.fetchAlbums() }
-          // Debug: `-FLOStoryScrollTo bitknot` scrolls to that album block.
+          // Debug: `-FLOStoryScrollTo bitknot` scrolls to that album (or track/heading) block.
           if let target = UserDefaults.standard.string(forKey: "FLOStoryScrollTo"),
-            let block = story.blocks.first(where: {
-              if case .album(let ref) = $0 { return StoryResolver.fold(ref.title) == target }
-              return false
+            let item = story.identifiedBlocks.first(where: {
+              switch $0.block {
+              case .album(let ref): return StoryResolver.fold(ref.title) == target
+              case .track(let ref): return StoryResolver.fold(ref.title) == target
+              case .heading(let s): return StoryResolver.fold(s) == target
+              case .paragraph: return false
+              }
             })
           {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-              proxy.scrollTo(block.id, anchor: .top)
+              proxy.scrollTo(item.id, anchor: .top)
             }
           }
         }
@@ -63,21 +68,66 @@ struct StoryReaderView: View {
       VStack(alignment: .leading, spacing: 20) {
         Text(story.title).font(.system(.largeTitle, design: .serif)).fontWeight(.bold)
         Text(story.dek).font(.callout).foregroundColor(.secondary)
-        ForEach(story.blocks) { block in
-          switch block {
-          case .heading(let s):
-            Text(s).font(.title2).fontWeight(.bold)
-          case .paragraph(let s):
-            Text(s).font(.system(.body, design: .serif)).lineSpacing(5)
-          case .album(let ref):
-            StoryAlbumBlock(ref: ref).id(block.id)
+        ForEach(story.identifiedBlocks) { item in
+          Group {
+            switch item.block {
+            case .heading(let s):
+              Text(s).font(.title2).fontWeight(.bold)
+            case .paragraph(let s):
+              StoryInlineText(markdown: s)
+            case .album(let ref):
+              StoryAlbumBlock(ref: ref)
+            case .track(let ref):
+              StoryTrackRow(ref: ref)
+            }
           }
+          .id(item.id)
         }
       }
       .padding(.horizontal, 20)
       .padding(.bottom, 120)
     }
     .navigationBarTitleDisplayMode(.inline)
+  }
+}
+
+/// Paragraph text: inline Markdown (emphasis, web links). `[text](story:id)` links show
+/// as plain text until story-to-story navigation exists (S7).
+struct StoryInlineText: View {
+  let markdown: String
+
+  private var attributed: AttributedString {
+    let source = StoryText.replacingStoryLinks(in: markdown)
+    return (try? AttributedString(
+      markdown: source,
+      options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+      ?? AttributedString(source)
+  }
+
+  var body: some View {
+    Text(attributed).font(.system(.body, design: .serif)).lineSpacing(5)
+  }
+}
+
+/// A single track named in a story. Display only for now.
+struct StoryTrackRow: View {
+  let ref: StoryTrackRef
+
+  var body: some View {
+    HStack(spacing: 12) {
+      Image(systemName: "music.note")
+        .foregroundColor(.secondary)
+        .frame(width: 36, height: 36)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color(.secondarySystemBackground)))
+      VStack(alignment: .leading, spacing: 2) {
+        Text("\(ref.artist) – \(ref.title)").font(.subheadline).fontWeight(.semibold)
+        if !ref.album.isEmpty {
+          Text(ref.album).font(.caption).italic().foregroundColor(.secondary)
+        }
+      }
+      Spacer(minLength: 0)
+    }
+    .accessibilityIdentifier("story-track-\(StoryResolver.fold(ref.title))")
   }
 }
 
@@ -96,11 +146,13 @@ struct StoryAlbumBlock: View {
       Divider()
       Text(ref.artist).font(.title3).fontWeight(.bold)
       Text(ref.title).font(.title3).italic()
-      Text(ref.location).font(.caption).foregroundColor(.secondary)
+      if !ref.location.isEmpty {
+        Text(ref.location).font(.caption).foregroundColor(.secondary)
+      }
 
       card
 
-      Text(ref.text).font(.system(.body, design: .serif)).lineSpacing(5)
+      if !ref.text.isEmpty { StoryInlineText(markdown: ref.text) }
       if let url = URL(string: ref.bandcampURL) {
         Link("On Bandcamp", destination: url).font(.caption)
       }

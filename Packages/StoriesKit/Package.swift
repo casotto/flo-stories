@@ -9,7 +9,7 @@ let package = Package(
   platforms: [.iOS(.v16), .macOS(.v13)],
   products: [.library(name: "StoriesKit", targets: ["StoriesKit"])],
   targets: [
-    .target(name: "StoriesKit"),
+    .target(name: "StoriesKit", resources: [.copy("stories")]),
     .testTarget(name: "StoriesKitTests", dependencies: ["StoriesKit"]),
   ]
 )
