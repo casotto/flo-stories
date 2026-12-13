@@ -226,6 +226,15 @@ final class StorySyncTests: XCTestCase {
     XCTAssertEqual(cache.stories().first?.title, "A fixed")
   }
 
+  func testStoryWhoseFrontMatterIDDiffersFromFileNameIsSkipped() async {
+    // Two files claiming the same front matter id would give the list duplicate ids.
+    server.files = ["a": storyMarkdown(id: "a", title: "A"), "b": storyMarkdown(id: "a", title: "Impostor")]
+    let report = await syncer.sync()
+    XCTAssertEqual(report.downloaded, ["a"])
+    XCTAssertEqual(report.skipped, ["b"])
+    XCTAssertEqual(cache.stories().map(\.title), ["A"])
+  }
+
   func testSkippedStoryIsRetriedEvenIfIndexUnchanged() async {
     server.files = ["a": "broken"]
     _ = await syncer.sync()
