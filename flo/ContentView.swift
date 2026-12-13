@@ -925,6 +925,9 @@ struct ContentView: View {
               Spacer()
 
               if playerPresence.hasNowPlaying {
+                BackToStoryPill(router: libraryRouter)
+                  .padding(.leading, sidebarInset)
+                  .padding(.trailing, appliedTrailingInset)
                 PadFloatingPlayerView(
                   viewModel: playerViewModel, activePanel: $floatingSidePanel,
                   albumViewModel: albumViewModel, pins: pinnedStore,
@@ -1000,6 +1003,12 @@ struct ContentView: View {
                   return isPad ? 0 : (40 + bottomPadding)
                 #endif
               }()
+
+              // Flo Stories: "Back to story" while the playing album came from a story.
+              if !isPlayerExpanded {
+                BackToStoryPill(router: libraryRouter)
+                  .offset(x: playerCenterOffsetX)
+              }
 
               FloatingPlayerView(viewModel: playerViewModel)
                 .frame(maxWidth: playerWidth ?? .infinity)

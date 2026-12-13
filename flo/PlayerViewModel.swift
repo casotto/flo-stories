@@ -2294,6 +2294,9 @@ extension PlayerViewModel {
     }
   }
 
+  /// Read-only: the story the playing song counts for (same rule as the log), or nil.
+  var playingStoryId: String? { currentStoryId() }
+
   private func currentStoryId() -> String? {
     guard let storyContext, let albumId = nowPlaying.albumId,
       storyContext.albumIds.contains(albumId)

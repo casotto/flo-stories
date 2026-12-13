@@ -10,6 +10,7 @@
 
 import Combine
 import NukeUI
+import OSLog
 import StoriesKit
 import SwiftUI
 
@@ -28,9 +29,7 @@ struct StoriesListView: View {
     List {
       Section {
         ForEach(feed.stories) { story in
-          NavigationLink {
-            StoryReaderView(story: story)
-          } label: {
+          NavigationLink(value: StoryRoute.reader(storyId: story.id)) {
             VStack(alignment: .leading, spacing: 4) {
               Text(story.title).font(.headline)
               Text(story.dek).font(.subheadline).foregroundColor(.secondary).lineLimit(2)
@@ -88,30 +87,64 @@ struct StoriesSyncStatusLine: View {
 struct StoryReaderView: View {
   let story: Story
   @EnvironmentObject var albumViewModel: AlbumViewModel
+  @EnvironmentObject var libraryRouter: LibraryRouter
+  @ObservedObject private var backToStory = BackToStoryController.shared
+  /// Restore runs once per reader instance (not again when popping back from an album).
+  @State private var didRestore = false
+  /// Off until the restore scroll settled, so the first layout (top of the story)
+  /// does not overwrite the saved position.
+  @State private var tracker = StoryPositionTracker()
 
   var body: some View {
     ScrollViewReader { proxy in
       content
+        .onPreferenceChange(StoryBlockFramesKey.self) { frames in
+          tracker.observe(frames: frames, story: story)
+        }
         .onAppear {
+          backToStory.readerAppeared(storyId: story.id)
           if albumViewModel.albums.isEmpty { albumViewModel.fetchAlbums() }
           albumViewModel.fetchDownloadedAlbums()
-          // Debug: `-FLOStoryScrollTo bitknot` scrolls to that album (or track/heading) block.
-          if let target = UserDefaults.standard.string(forKey: "FLOStoryScrollTo"),
-            let item = story.identifiedBlocks.first(where: {
-              switch $0.block {
-              case .album(let ref): return StoryResolver.fold(ref.title) == target
-              case .track(let ref): return StoryResolver.fold(ref.title) == target
-              case .heading(let s): return StoryResolver.fold(s) == target
-              case .paragraph: return false
-              }
-            })
-          {
+          guard !didRestore else { return }
+          didRestore = true
+          let target = debugScrollTarget() ?? backToStory.positions.target(for: story)
+          DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            if let target { proxy.scrollTo(target, anchor: .top) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-              proxy.scrollTo(item.id, anchor: .top)
+              tracker.isTracking = true
+              BackToStoryController.log.debug("tracking on, restored \(target ?? "top", privacy: .public)")
             }
           }
+          #if DEBUG
+            StoryDebugFlow.readerAppeared(
+              story: story, albums: albumViewModel, router: libraryRouter)
+          #endif
+        }
+        .onDisappear {
+          backToStory.readerDisappeared(storyId: story.id)
+          tracker.flush()
         }
     }
+  }
+
+  /// Debug: `-FLOStoryScrollTo bitknot` scrolls to that album (or track/heading) block,
+  /// in place of the saved position.
+  /// Once per launch, so a reader reopened by "Back to story" uses the saved position.
+  private static var didDebugScroll = false
+
+  private func debugScrollTarget() -> String? {
+    guard !Self.didDebugScroll,
+      let target = UserDefaults.standard.string(forKey: "FLOStoryScrollTo")
+    else { return nil }
+    Self.didDebugScroll = true
+    return story.identifiedBlocks.first(where: {
+      switch $0.block {
+      case .album(let ref): return StoryResolver.fold(ref.title) == target
+      case .track(let ref): return StoryResolver.fold(ref.title) == target
+      case .heading(let s): return StoryResolver.fold(s) == target
+      case .paragraph: return false
+      }
+    })?.id
   }
 
   private var content: some View {
@@ -134,11 +167,20 @@ struct StoryReaderView: View {
             }
           }
           .id(item.id)
+          .background(
+            GeometryReader { geo in
+              let f = geo.frame(in: .named(StoryBlockFramesKey.space))
+              Color.clear.preference(
+                key: StoryBlockFramesKey.self,
+                value: [StoryBlockFrame(id: item.id, minY: f.minY, maxY: f.maxY)])
+            }
+          )
         }
       }
       .padding(.horizontal, 20)
       .padding(.bottom, 120)
     }
+    .coordinateSpace(name: StoryBlockFramesKey.space)
     // Every link tapped in a story (inline text and the Bandcamp `Link`) goes through
     // this: only https reaches the system; anything else (story:, custom schemes) is
     // dropped in-app, never handed to another app.
@@ -636,3 +678,250 @@ struct StoryOfflineBar: View {
       downloadViewModel: downloadViewModel)
   }
 }
+
+// MARK: - Back to story (S3)
+
+/// Values pushed on Home's `NavigationStack(path: $libraryRouter.homePath)` for stories,
+/// so the "Back to story" pill can rebuild the stack (list, then reader) from anywhere.
+enum StoryRoute: Hashable {
+  case list
+  case reader(storyId: String)
+}
+
+struct StoryRouteView: View {
+  let route: StoryRoute
+  @ObservedObject private var feed = StoryFeed.shared
+
+  var body: some View {
+    switch route {
+    case .list:
+      StoriesListView()
+    case .reader(let id):
+      if let story = feed.story(id: id) {
+        StoryReaderView(story: story)
+      } else {
+        Text("Story unavailable").foregroundColor(.secondary)
+      }
+    }
+  }
+}
+
+struct StoryBlockFrame: Equatable {
+  let id: String
+  let minY: CGFloat
+  let maxY: CGFloat
+}
+
+/// Frames of the reader's blocks in the scroll view's coordinate space, in story order.
+struct StoryBlockFramesKey: PreferenceKey {
+  static let space = "story-reader-scroll"
+  static var defaultValue: [StoryBlockFrame] = []
+  static func reduce(value: inout [StoryBlockFrame], nextValue: () -> [StoryBlockFrame]) {
+    value.append(contentsOf: nextValue())
+  }
+}
+
+/// Follows the top-most visible block while the reader scrolls and records it in
+/// `BackToStoryController.positions`; the file is written at most once a second.
+@MainActor final class StoryPositionTracker {
+  /// Turning tracking on records the block currently at the top.
+  var isTracking = false {
+    didSet {
+      if isTracking, let lastFrames, let lastStory { observe(frames: lastFrames, story: lastStory) }
+    }
+  }
+  private var lastFrames: [StoryBlockFrame]?
+  private var lastStory: Story?
+  private var lastBlockID: String?
+  private var loggedFrames = false
+
+  func observe(frames: [StoryBlockFrame], story: Story) {
+    lastFrames = frames
+    lastStory = story
+    #if DEBUG
+      if !loggedFrames {
+        loggedFrames = true
+        BackToStoryController.log.debug("frames \(frames.count) tracking=\(self.isTracking)")
+      }
+    #endif
+    guard isTracking,
+      let id = ReadingPosition.topVisibleBlock(
+        frames: frames.map { (id: $0.id, minY: Double($0.minY), maxY: Double($0.maxY)) }),
+      id != lastBlockID,
+      let position = ReadingPosition(blockID: id, in: story)
+    else { return }
+    lastBlockID = id
+    BackToStoryController.shared.record(position, storyId: story.id)
+  }
+
+  func flush() { BackToStoryController.shared.saveNow() }
+}
+
+/// Reading positions, which story readers are on screen, and the story the playing
+/// song comes from. Drives the "Back to story" pill above the mini player.
+@MainActor final class BackToStoryController: ObservableObject {
+  static let shared = BackToStoryController()
+
+  let positions = ReadingPositionStore(url: ReadingPositionStore.defaultURL())
+  /// Story of the playing song (`PlayerViewModel.playingStoryId`), nil when the song
+  /// does not come from a story.
+  @Published private(set) var playingStoryId: String?
+  /// Stories whose reader is on screen. Last event wins: SwiftUI can call `onAppear`
+  /// twice for one push (seen in the simulator) but `onDisappear` once.
+  @Published private(set) var visibleStories: Set<String> = []
+  static let log = Logger(subsystem: "dev.miniapps.flostories", category: "BackToStory")
+
+  private var cancellables = Set<AnyCancellable>()
+  private var saveScheduled = false
+
+  private init() {
+    let player = PlayerViewModel.shared
+    // `@Published` fires before the value is stored: read after the main-queue hop.
+    Publishers.CombineLatest3(player.$queue, player.$activeQueueIdx, player.$shouldHidePlayer)
+      .map { _ in () }
+      .merge(with: NotificationCenter.default
+        .publisher(for: UIApplication.willEnterForegroundNotification).map { _ in () })
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] in self?.refreshPlaying() }
+      .store(in: &cancellables)
+  }
+
+  func refreshPlaying() {
+    let player = PlayerViewModel.shared
+    let id = player.hasNowPlaying() && !player.shouldHidePlayer ? player.playingStoryId : nil
+    if id != playingStoryId {
+      Self.log.debug("playing story \(id ?? "-", privacy: .public)")
+      playingStoryId = id
+    }
+  }
+
+  /// The pill shows for a story that is playing, known to the feed, and not on screen.
+  var pillStoryId: String? {
+    guard let id = playingStoryId, !visibleStories.contains(id),
+      StoryFeed.shared.story(id: id) != nil
+    else { return nil }
+    return id
+  }
+
+  func readerAppeared(storyId: String) {
+    Self.log.debug("reader appeared \(storyId, privacy: .public)")
+    visibleStories.insert(storyId)
+    refreshPlaying()
+  }
+
+  func readerDisappeared(storyId: String) {
+    Self.log.debug("reader disappeared \(storyId, privacy: .public)")
+    visibleStories.remove(storyId)
+  }
+
+  func record(_ position: ReadingPosition, storyId: String) {
+    guard positions.set(position, forStory: storyId) else { return }
+    Self.log.debug(
+      "position \(storyId, privacy: .public) -> \(position.blockID, privacy: .public) (album \(position.albumBlockID ?? "-", privacy: .public))"
+    )
+    guard !saveScheduled else { return }
+    saveScheduled = true
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.saveNow() }
+  }
+
+  func saveNow() {
+    saveScheduled = false
+    try? positions.save()
+  }
+
+  /// Home tab, stack rebuilt as Stories list → reader; the reader restores the saved block.
+  func open(storyId: String, router: LibraryRouter) {
+    Self.log.debug("open \(storyId, privacy: .public)")
+    saveNow()
+    router.selectedTab = .home
+    var path = NavigationPath()
+    path.append(StoryRoute.list)
+    path.append(StoryRoute.reader(storyId: storyId))
+    router.homePath = path
+  }
+}
+
+/// "Back to story" capsule shown just above the mini player.
+struct BackToStoryPill: View {
+  let router: LibraryRouter
+  @ObservedObject private var controller = BackToStoryController.shared
+  @ObservedObject private var feed = StoryFeed.shared
+
+  var body: some View {
+    if let id = controller.pillStoryId, let story = feed.story(id: id) {
+      Button {
+        controller.open(storyId: id, router: router)
+      } label: {
+        HStack(spacing: 6) {
+          Image(systemName: "book.pages")
+          Text("Back to story").fontWeight(.semibold)
+          Text("· \(story.title)").foregroundColor(.white.opacity(0.85)).lineLimit(1)
+        }
+        .font(.subheadline)
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .background(Capsule().fill(Color.accentColor))
+        .foregroundColor(.white)
+        .shadow(color: .black.opacity(0.2), radius: 6, y: 2)
+      }
+      .buttonStyle(.plain)
+      .padding(.horizontal, 24)
+      .transition(.move(edge: .bottom).combined(with: .opacity))
+      .accessibilityIdentifier("back-to-story")
+      #if DEBUG
+        .task(id: id) { await StoryDebugFlow.pillShown(storyId: id, router: router) }
+      #endif
+    }
+  }
+}
+
+#if DEBUG
+  /// Drives the S3 flow without taps. Seconds count from the first reader appearance:
+  /// `-FLOStoryOpenAlbumAfter N` opens the album named by `-FLOStoryAutoPlay` (or
+  /// `-FLOStoryScrollTo`), `-FLOOpenArtistAfter N` its artist,
+  /// `-FLOSelectTabAfter N` switches to the Library tab, and
+  /// `-FLOTapBackToStoryAfter N` taps the pill N seconds after it first shows.
+  @MainActor enum StoryDebugFlow {
+    private static var didStart = false
+    private static var didTapPill = false
+
+    static func readerAppeared(story: Story, albums: AlbumViewModel, router: LibraryRouter) {
+      guard !didStart else { return }
+      didStart = true
+      let d = UserDefaults.standard
+      let title = d.string(forKey: "FLOStoryAutoPlay") ?? d.string(forKey: "FLOStoryScrollTo")
+      let ref: StoryAlbumRef? = story.blocks.lazy.compactMap { block -> StoryAlbumRef? in
+        if case .album(let r) = block, StoryResolver.fold(r.title) == title { return r }
+        return nil
+      }.first
+      func after(_ key: String, _ action: @escaping () -> Void) {
+        let s = d.double(forKey: key)
+        guard s > 0 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: action)
+      }
+      after("FLOStoryOpenAlbumAfter") {
+        guard let ref, let album = StoryResolver.resolve(ref, in: albums.albums) else {
+          BackToStoryController.log.debug("debug: album not resolved")
+          return
+        }
+        BackToStoryController.log.debug("debug: open album \(album.name, privacy: .public)")
+        router.homePath.append(
+          LibraryDestination.album(id: album.id, name: album.name, artist: album.artist))
+      }
+      after("FLOOpenArtistAfter") {
+        guard let ref, let album = StoryResolver.resolve(ref, in: albums.albums) else { return }
+        router.homePath.append(
+          LibraryDestination.artist(id: album.resolvedArtistId, name: album.artist))
+      }
+      after("FLOSelectTabAfter") { router.selectedTab = .library }
+    }
+
+    static func pillShown(storyId: String, router: LibraryRouter) async {
+      let s = UserDefaults.standard.double(forKey: "FLOTapBackToStoryAfter")
+      guard s > 0, !didTapPill else { return }
+      try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000))
+      guard !didTapPill, BackToStoryController.shared.pillStoryId == storyId else { return }
+      didTapPill = true
+      BackToStoryController.shared.open(storyId: storyId, router: router)
+    }
+  }
+#endif
