@@ -2,6 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Flo Stories: the stories server is plain http on the LAN (http://192.168.1.10:3567).
+	     IP literals are already exempt from ATS; this also allows .local and unqualified
+	     host names. It does not relax ATS for any public domain. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>CFBundleIconFile</key>
 	<string>floIcon</string>
 	<!-- Build-time release channel (store/beta/preview). $(FLO_CHANNEL) is expanded

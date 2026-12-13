@@ -5,6 +5,7 @@
 //  Created by rizaldy on 08/06/24.
 //
 
+import StoriesKit
 import SwiftUI
 
 @MainActor
@@ -93,6 +94,8 @@ struct PreferencesView: View {
   @State private var playerColor = Color(.player)
   @State private var customFontFamily = "Plus Jakarta Sans"
   @AppStorage(UserDefaultsKeys.uiFontScale) private var uiFontScale: Double = 1.0
+  @AppStorage(StoryFeed.serverURLKey) private var storiesServerURL = StoryFeed.defaultServerURL
+  @ObservedObject private var storyFeed = StoryFeed.shared
 
   @EnvironmentObject var floooViewModel: FloooViewModel
   @EnvironmentObject var playerViewModel: PlayerViewModel
@@ -171,6 +174,43 @@ struct PreferencesView: View {
   private var mainContent: some View {
     NavigationStack {
       Form {
+        Section(
+          header: Text("Stories"),
+          footer: Text(
+            "Where Flo Stories downloads stories from: the tower's tailnet address "
+              + "(https://tower.taild152e4.ts.net:3568), or http://192.168.1.10:3567 at home "
+              + "(unencrypted).")
+        ) {
+          VStack(alignment: .leading, spacing: 4) {
+            Text("Stories Server URL")
+            TextField(StoryFeed.defaultServerURL, text: $storiesServerURL)
+              .keyboardType(.URL)
+              .textInputAutocapitalization(.never)
+              .autocorrectionDisabled()
+              .foregroundColor(.secondary)
+              .onSubmit { storyFeed.refresh() }
+              .accessibilityIdentifier("stories-server-url")
+          }
+          if StoryFeed.isUnencrypted(storiesServerURL) {
+            Label(
+              "Unencrypted (http): anyone on this network can read or change stories.",
+              systemImage: "lock.open"
+            )
+            .font(.caption)
+            .foregroundColor(.orange)
+            .accessibilityIdentifier("stories-server-unencrypted")
+          }
+          if storyFeed.status != .idle {
+            StoriesSyncStatusLine(status: storyFeed.status)
+          }
+          if storiesServerURL != StoryFeed.defaultServerURL {
+            Button("Use Default (\(StoryFeed.defaultServerURL))") {
+              storiesServerURL = StoryFeed.defaultServerURL
+              storyFeed.refresh()
+            }
+          }
+        }
+
         Section(header: Text("Local Storage")) {
           HStack {
             Text("Downloaded Albums")
