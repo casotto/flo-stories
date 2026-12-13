@@ -8,98 +8,12 @@
 //
 
 import NukeUI
+import StoriesKit
 import SwiftUI
 
-// MARK: - Model
+// Model, built-in story and resolver live in Packages/StoriesKit.
 
-struct Story: Identifiable {
-  let id: String
-  let title: String
-  let dek: String
-  let blocks: [StoryBlock]
-}
-
-enum StoryBlock: Identifiable {
-  case heading(String)
-  case paragraph(String)
-  case album(StoryAlbumRef)
-
-  var id: String {
-    switch self {
-    case .heading(let s): return "h:" + s
-    case .paragraph(let s): return "p:" + String(s.prefix(40))
-    case .album(let ref): return "a:" + ref.artist + "/" + ref.title
-    }
-  }
-}
-
-struct StoryAlbumRef {
-  let artist: String
-  let title: String
-  let location: String
-  let bandcampURL: String
-  let text: String
-}
-
-enum StoryLibrary {
-  private static let lorem =
-    "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Integer posuere erat a ante "
-    + "venenatis dapibus posuere velit aliquet. Vestibulum id ligula porta felis euismod semper. "
-    + "Cras mattis consectetur purus sit amet fermentum. Donec ullamcorper nulla non metus auctor "
-    + "fringilla, maecenas sed diam eget risus varius blandit sit amet non magna."
-
-  static let stories: [Story] = [
-    Story(
-      id: "best-albums-2026-sample",
-      title: "The Best Albums of 2026",
-      dek: "Sample story after Bandcamp Daily's year-end list. Placeholder text; the music is yours.",
-      blocks: [
-        .paragraph(lorem),
-        .album(
-          StoryAlbumRef(
-            artist: "Erykah Badu", title: "Before the World Blows", location: "Dallas, Texas",
-            bandcampURL: "https://controlfreaq.bandcamp.com/album/before-the-world-blows",
-            text: lorem)),
-        .album(
-          StoryAlbumRef(
-            artist: "Boards of Canada", title: "Inferno", location: "Scotland",
-            bandcampURL: "https://boardsofcanada.bandcamp.com/album/inferno", text: lorem)),
-        .album(
-          StoryAlbumRef(
-            artist: "Dawuna", title: "Love's Arp", location: "Philadelphia, Pennsylvania",
-            bandcampURL: "https://dawuna.bandcamp.com/album/loves-arp", text: lorem)),
-        .album(
-          StoryAlbumRef(
-            artist: "Dummy", title: "do you love the color of the sky?", location: "Los Angeles, California",
-            bandcampURL: "https://notdummy.bandcamp.com/album/do-you-love-the-color-of-the-sky",
-            text: lorem)),
-        .album(
-          StoryAlbumRef(
-            artist: "Feeble Little Horse", title: "bitknot", location: "Pittsburgh, Pennsylvania",
-            bandcampURL: "https://feeblelittlehorse.bandcamp.com/album/bitknot", text: lorem)),
-      ])
-  ]
-}
-
-// MARK: - Resolution against the library
-
-enum StoryResolver {
-  /// Lowercase, strip diacritics and everything that is not a letter or digit.
-  static func fold(_ s: String) -> String {
-    let folded = s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
-    return String(folded.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
-  }
-
-  static func resolve(_ ref: StoryAlbumRef, in albums: [Album]) -> Album? {
-    let title = fold(ref.title)
-    let artist = fold(ref.artist)
-    let byTitle = albums.filter { fold($0.name) == title }
-    return byTitle.first(where: {
-      let a = fold($0.albumArtist), b = fold($0.artist)
-      return a.contains(artist) || artist.contains(a) || b.contains(artist)
-    }) ?? (byTitle.count == 1 ? byTitle.first : nil)
-  }
-}
+extension Album: StoryResolvableAlbum {}
 
 // MARK: - Views
 

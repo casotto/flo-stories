@@ -3,7 +3,7 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 56;
+	objectVersion = 60;
 	objects = {
 
 /* Begin PBXBuildFile section */
@@ -120,6 +120,7 @@
 		C45F0E2C2CE4CCEA00F75C7A /* Pulse in Frameworks */ = {isa = PBXBuildFile; productRef = C45F0E2B2CE4CCEA00F75C7A /* Pulse */; };
 		C45F0E2E2CE4CCEA00F75C7A /* PulseUI in Frameworks */ = {isa = PBXBuildFile; productRef = C45F0E2D2CE4CCEA00F75C7A /* PulseUI */; };
 		C45F0E312CE5582C00F75C7A /* Nuke in Frameworks */ = {isa = PBXBuildFile; productRef = C45F0E302CE5582C00F75C7A /* Nuke */; };
+		5700000000000000000000A3 /* StoriesKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5700000000000000000000A2 /* StoriesKit */; };
 		C45F0E332CE5582C00F75C7A /* NukeUI in Frameworks */ = {isa = PBXBuildFile; productRef = C45F0E322CE5582C00F75C7A /* NukeUI */; };
 		C467AD512D3264B400644E68 /* FloooViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C467AD502D3264AE00644E68 /* FloooViewModel.swift */; };
 		C467AD532D3267D000644E68 /* Subsonic.swift in Sources */ = {isa = PBXBuildFile; fileRef = C467AD522D3267CE00644E68 /* Subsonic.swift */; };
@@ -398,6 +399,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C45F0E332CE5582C00F75C7A /* NukeUI in Frameworks */,
+				5700000000000000000000A3 /* StoriesKit in Frameworks */,
 				C45F0E2E2CE4CCEA00F75C7A /* PulseUI in Frameworks */,
 				C415F55D2C1197DB00E3E1D2 /* Alamofire in Frameworks */,
 				C45F0E312CE5582C00F75C7A /* Nuke in Frameworks */,
@@ -768,6 +770,7 @@
 				C45F0E2D2CE4CCEA00F75C7A /* PulseUI */,
 				C45F0E302CE5582C00F75C7A /* Nuke */,
 				C45F0E322CE5582C00F75C7A /* NukeUI */,
+				5700000000000000000000A2 /* StoriesKit */,
 			);
 			productName = flo;
 			productReference = C4E8D9582B763BA900C2353E /* flo.app */;
@@ -806,6 +809,7 @@
 				C415F55B2C1197DB00E3E1D2 /* XCRemoteSwiftPackageReference "Alamofire" */,
 				C45F0E2A2CE4CCEA00F75C7A /* XCRemoteSwiftPackageReference "Pulse" */,
 				C45F0E2F2CE5582C00F75C7A /* XCRemoteSwiftPackageReference "Nuke" */,
+				5700000000000000000000A1 /* XCLocalSwiftPackageReference "Packages/StoriesKit" */,
 			);
 			productRefGroup = C4E8D9592B763BA900C2353E /* Products */;
 			projectDirPath = "";
@@ -1453,6 +1457,13 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		5700000000000000000000A1 /* XCLocalSwiftPackageReference "Packages/StoriesKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/StoriesKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		C415F54F2C11912800E3E1D2 /* XCRemoteSwiftPackageReference "KeychainAccess" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -1518,6 +1529,10 @@
 			isa = XCSwiftPackageProductDependency;
 			package = C45F0E2F2CE5582C00F75C7A /* XCRemoteSwiftPackageReference "Nuke" */;
 			productName = NukeUI;
+		};
+		5700000000000000000000A2 /* StoriesKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = StoriesKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 
