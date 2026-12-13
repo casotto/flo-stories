@@ -23,6 +23,13 @@ final class NetworkMonitor: ObservableObject {
   private let probeInterval: TimeInterval = 30
 
   private init() {
+    if ForceOffline.isOn {
+      // Debug: `-FLOForceOffline YES` pretends the device has no network at all.
+      isOnline = false
+      isServerReachable = false
+      return
+    }
+
     monitor.pathUpdateHandler = { [weak self] path in
       DispatchQueue.main.async {
         guard let self = self else { return }
@@ -89,6 +96,12 @@ final class NetworkMonitor: ObservableObject {
   /// once with the final verdict — unless a newer probe superseded this one,
   /// in which case the newer probe owns the result.
   func probeServerReachability(completion: ((Bool) -> Void)? = nil) {
+    if ForceOffline.isOn {
+      isServerReachable = false
+      completion?(false)
+      return
+    }
+
     let generation = probeGeneration + 1
     probeGeneration = generation
 
@@ -146,6 +159,51 @@ final class NetworkMonitor: ObservableObject {
     }
   }
 }
+
+/// Debug: `-FLOForceOffline YES` makes the app behave as if it were offline:
+/// `NetworkMonitor` reports no network and no server, and every remote request
+/// fails (see `OfflineURLProtocol`, `AlbumService.buildRemoteStreamUrl`). Compiled
+/// out of Release: there `isOn` is a constant `false`.
+enum ForceOffline {
+  #if DEBUG
+    static let isOn = UserDefaults.standard.bool(forKey: "FLOForceOffline")
+
+    /// Installs `OfflineURLProtocol` for `URLSession.shared`. Sessions with their own
+    /// configuration (Alamofire, Nuke) add it through `protocolClasses`.
+    static func install() {
+      guard isOn else { return }
+      URLProtocol.registerClass(OfflineURLProtocol.self)
+    }
+
+    static func apply(to configuration: URLSessionConfiguration) {
+      guard isOn else { return }
+      configuration.protocolClasses =
+        [OfflineURLProtocol.self] + (configuration.protocolClasses ?? [])
+    }
+  #else
+    static let isOn = false
+    static func install() {}
+    static func apply(to configuration: URLSessionConfiguration) {}
+  #endif
+}
+
+#if DEBUG
+  /// Fails every http(s) request as if there were no network.
+  final class OfflineURLProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool {
+      let scheme = request.url?.scheme?.lowercased()
+      return scheme == "http" || scheme == "https"
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+      client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+    }
+
+    override func stopLoading() {}
+  }
+#endif
 
 extension Notification.Name {
   static let networkBecameOnline = Notification.Name("net.faultables.flo.networkBecameOnline")
