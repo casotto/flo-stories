@@ -12,6 +12,10 @@ class AlbumService {
   static let shared = AlbumService()
 
   func buildRemoteStreamUrl(id: String) -> String {
+    // Debug `-FLOForceOffline YES`: AVPlayer does not go through URLProtocol, so no
+    // remote stream URL at all (the player skips items with an empty URL).
+    if ForceOffline.isOn { return "" }
+
     let maxBitrate = UserDefaultsManager.maxBitRate
 
     let format =

@@ -8,6 +8,7 @@
 //  Navidrome library at display time.
 //
 
+import Combine
 import NukeUI
 import StoriesKit
 import SwiftUI
@@ -44,6 +45,7 @@ struct StoryReaderView: View {
       content
         .onAppear {
           if albumViewModel.albums.isEmpty { albumViewModel.fetchAlbums() }
+          albumViewModel.fetchDownloadedAlbums()
           // Debug: `-FLOStoryScrollTo bitknot` scrolls to that album (or track/heading) block.
           if let target = UserDefaults.standard.string(forKey: "FLOStoryScrollTo"),
             let item = story.identifiedBlocks.first(where: {
@@ -68,6 +70,7 @@ struct StoryReaderView: View {
       VStack(alignment: .leading, spacing: 20) {
         Text(story.title).font(.system(.largeTitle, design: .serif)).fontWeight(.bold)
         Text(story.dek).font(.callout).foregroundColor(.secondary)
+        StoryOfflineBar(story: story)
         ForEach(story.identifiedBlocks) { item in
           Group {
             switch item.block {
@@ -137,9 +140,30 @@ struct StoryAlbumBlock: View {
   @EnvironmentObject var albumViewModel: AlbumViewModel
   @EnvironmentObject var playerViewModel: PlayerViewModel
   @EnvironmentObject var downloadViewModel: DownloadViewModel
+  @ObservedObject private var network = NetworkMonitor.shared
+  @ObservedObject private var offline = StoryOfflineController.shared
   @State private var isStarting = false
 
-  private var album: Album? { StoryResolver.resolve(ref, in: albumViewModel.albums) }
+  private var isOffline: Bool { !network.isOnline || !network.isServerReachable }
+
+  /// Online: the library list (it may come from flo's on-disk cache). Offline: the
+  /// downloaded copy first, so play and cover use what is on the device.
+  private var album: Album? {
+    if isOffline, let local = downloadedAlbum { return local }
+    return StoryResolver.resolve(ref, in: albumViewModel.albums) ?? downloadedAlbum
+  }
+
+  /// flo's downloaded albums (Core Data), matched by the id saved with the story,
+  /// then by artist + title.
+  private var downloadedAlbum: Album? {
+    let downloaded = albumViewModel.downloadedAlbums
+    if let id = offline.manifest.albumID(forKey: StoryBlock.album(ref).id),
+      let match = downloaded.first(where: { $0.id == id })
+    {
+      return match
+    }
+    return StoryResolver.resolve(ref, in: downloaded)
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -174,7 +198,10 @@ struct StoryAlbumBlock: View {
     HStack(spacing: 14) {
       cover
       VStack(alignment: .leading, spacing: 8) {
-        if let album {
+        if let album, isOffline, !AlbumService.shared.checkIfAlbumDownloaded(albumID: album.id) {
+          Label("Not saved for offline", systemImage: "wifi.slash")
+            .font(.subheadline).foregroundColor(.secondary)
+        } else if let album {
           Button {
             play(album)
           } label: {
@@ -208,9 +235,13 @@ struct StoryAlbumBlock: View {
   }
 
   @ViewBuilder private var cover: some View {
-    let url = album.map {
-      URL(string: albumViewModel.getAlbumCoverArt(id: $0.id, albumCover: $0.albumCover))
-    } ?? nil
+    // Passing artist + name lets flo find the cover saved with a download
+    // (Media/<artist>/<album>/cover.png) before the cover cache or the server.
+    let url: URL? = album.flatMap {
+      let path = albumViewModel.getAlbumCoverArt(
+        id: $0.id, artistName: $0.artist, albumName: $0.name, albumCover: $0.albumCover)
+      return path.hasPrefix("/") ? URL(fileURLWithPath: path) : URL(string: path)
+    }
     LazyImage(url: url) { state in
       if let image = state.image {
         image.resizable().aspectRatio(contentMode: .fill)
@@ -243,5 +274,237 @@ struct StoryAlbumBlock: View {
         playerViewModel.playItem(item: remote, isFromLocal: false)
       }
     }
+  }
+}
+
+// MARK: - Offline
+
+/// App glue for "Save for offline": the manifest (StoriesKit) on disk, per-story
+/// status from flo's downloads (Core Data `SongEntity` + files), and the save action
+/// that goes through flo's own download path.
+final class StoryOfflineController: ObservableObject {
+  static let shared = StoryOfflineController()
+
+  @Published private(set) var manifest: OfflineManifest
+  @Published private(set) var statuses: [String: StoryOfflineStatus] = [:]
+
+  private let store = OfflineManifestStore(url: OfflineManifestStore.defaultURL())
+
+  private init() {
+    manifest = store.load()
+  }
+
+  func status(for story: Story) -> StoryOfflineStatus { statuses[story.id] ?? .notSaved }
+
+  func refreshStatus(for story: Story) {
+    var ids = Set<String>()
+    for album in manifest.entry(for: story.id)?.albums ?? [] {
+      ids.formUnion(Self.downloadedTrackIDs(albumID: album.albumID))
+    }
+    let status = StoryOfflineStatus.compute(
+      entry: manifest.entry(for: story.id), downloadedTrackIDs: ids)
+    if statuses[story.id] != status { statuses[story.id] = status }
+  }
+
+  /// Track ids of an album whose file is on the device.
+  static func downloadedTrackIDs(albumID: String) -> Set<String> {
+    let songs = CoreDataManager.shared.getRecordByKey(
+      entity: SongEntity.self, key: \SongEntity.albumId, value: albumID)
+    return Set(
+      songs.compactMap { song -> String? in
+        guard let path = song.fileURL, !path.isEmpty,
+          LocalFileManager.shared.fileExists(fileName: path)
+        else { return nil }
+        return song.mediaFileId ?? song.id
+      })
+  }
+
+  /// For each album: fetch its tracks, record it in the manifest, save cover and
+  /// metadata (`AlbumViewModel.downloadAlbum`), then enqueue the tracks that are not
+  /// on the device yet (`DownloadViewModel.addItem`).
+  func save(
+    story: Story, albums: [(key: String, album: Album)], albumViewModel: AlbumViewModel,
+    downloadViewModel: DownloadViewModel
+  ) {
+    for (key, album) in albums {
+      AlbumService.shared.getSongFromAlbum(id: album.id) { [weak self] result in
+        DispatchQueue.main.async {
+          guard let self, case .success(let songs) = result, !songs.isEmpty else { return }
+          var full = album
+          full.songs = songs.sorted {
+            ($0.discNumber, $0.trackNumber) < ($1.discNumber, $1.trackNumber)
+          }
+          self.manifest.record(
+            OfflineAlbumEntry(albumKey: key, albumID: album.id, trackIDs: full.songs.map(\.id)),
+            storyID: story.id)
+          try? self.store.save(self.manifest)
+
+          let hasAlbumRecord = !CoreDataManager.shared.getRecordByKey(
+            entity: PlaylistEntity.self, key: \PlaylistEntity.id, value: album.id, limit: 1
+          ).isEmpty
+          if !hasAlbumRecord { albumViewModel.downloadAlbum(full) }
+
+          let onDevice = Self.downloadedTrackIDs(albumID: album.id)
+          var missing = full
+          missing.songs = full.songs.filter { !onDevice.contains($0.id) }
+          if !missing.songs.isEmpty { downloadViewModel.addItem(missing) }
+          self.refreshStatus(for: story)
+        }
+      }
+    }
+  }
+}
+
+/// "Save for offline" under the story's dek, then a progress ring
+/// (downloaded tracks / all tracks of the story's saved albums) and a done state.
+struct StoryOfflineBar: View {
+  let story: Story
+
+  @EnvironmentObject var albumViewModel: AlbumViewModel
+  @EnvironmentObject var downloadViewModel: DownloadViewModel
+  @ObservedObject private var network = NetworkMonitor.shared
+  @ObservedObject private var offline = StoryOfflineController.shared
+  @State private var didAutoSave = false
+
+  private var status: StoryOfflineStatus { offline.status(for: story) }
+  private var isOffline: Bool { !network.isOnline || !network.isServerReachable }
+
+  /// The story's albums that resolve in the library, keyed by block id.
+  private var resolvedAlbums: [(key: String, album: Album)] {
+    var seen = Set<String>()
+    var result: [(key: String, album: Album)] = []
+    for block in story.blocks {
+      guard case .album(let ref) = block, seen.insert(block.id).inserted,
+        let album = StoryResolver.resolve(ref, in: albumViewModel.albums)
+      else { continue }
+      #if DEBUG
+        // Debug: `-FLOStorySaveOnly inferno` saves only that album (keeps sim runs small).
+        if let only = UserDefaults.standard.string(forKey: "FLOStorySaveOnly"),
+          StoryResolver.fold(ref.title) != only
+        {
+          continue
+        }
+      #endif
+      result.append((block.id, album))
+    }
+    return result
+  }
+
+  private var isQueueIdle: Bool {
+    !downloadViewModel.downloadItems.contains {
+      $0.status == .downloading || $0.status == .queued || $0.status == .idle
+    }
+  }
+
+  var body: some View {
+    HStack(spacing: 12) {
+      ring
+      VStack(alignment: .leading, spacing: 2) {
+        Text(title).font(.subheadline).fontWeight(.semibold)
+        Text(subtitle).font(.caption).foregroundColor(.secondary)
+      }
+      Spacer(minLength: 0)
+      if showsButton {
+        Button(status.state == .notSaved ? "Save" : "Resume", action: save)
+          .font(.subheadline.weight(.semibold))
+          .padding(.horizontal, 14).padding(.vertical, 6)
+          .background(Capsule().fill(Color.accentColor.opacity(canSave ? 1 : 0.3)))
+          .foregroundColor(.white)
+          .buttonStyle(.plain)
+          .disabled(!canSave)
+          .accessibilityIdentifier("story-save-offline")
+      }
+    }
+    .padding(12)
+    .background(RoundedRectangle(cornerRadius: 14).fill(Color(.secondarySystemBackground)))
+    .accessibilityIdentifier("story-offline-bar")
+    .onAppear { offline.refreshStatus(for: story) }
+    .onReceive(
+      downloadViewModel.$downloadItems.throttle(
+        for: .seconds(1), scheduler: RunLoop.main, latest: true)
+    ) { _ in
+      let before = status.state
+      offline.refreshStatus(for: story)
+      if before != status.state || status.state == .saving {
+        albumViewModel.fetchDownloadedAlbums()
+      }
+    }
+    .task(id: albumViewModel.albums.count) {
+      #if DEBUG
+        // Debug: `-FLOStoryAutoSave YES` taps "Save" once the library has loaded.
+        if UserDefaults.standard.bool(forKey: "FLOStoryAutoSave"), !didAutoSave,
+          !resolvedAlbums.isEmpty, status.state != .saved
+        {
+          didAutoSave = true
+          save()
+        }
+      #endif
+    }
+  }
+
+  private var canSave: Bool { !isOffline && !resolvedAlbums.isEmpty }
+
+  /// "Save" when nothing is saved; "Resume" when saving stalled (failed or
+  /// interrupted downloads); nothing while downloads run or when done.
+  private var showsButton: Bool {
+    switch status.state {
+    case .notSaved: return true
+    case .saving: return isQueueIdle
+    case .saved: return false
+    }
+  }
+
+  private var title: String {
+    switch status.state {
+    case .notSaved: return "Save for offline"
+    case .saving: return "Saving for offline…"
+    case .saved: return "Saved for offline"
+    }
+  }
+
+  private var subtitle: String {
+    switch status.state {
+    case .notSaved:
+      if isOffline { return "Connect to save this story's albums" }
+      let n = resolvedAlbums.count
+      return n == 0 ? "No albums from your library yet" : "\(n) album\(n == 1 ? "" : "s") from your library"
+    case .saving:
+      return "\(status.downloadedTracks) of \(status.totalTracks) tracks · \(status.downloadedAlbums) of \(status.totalAlbums) albums"
+    case .saved:
+      return "\(status.totalAlbums) album\(status.totalAlbums == 1 ? "" : "s") · \(status.totalTracks) tracks on this device"
+    }
+  }
+
+  @ViewBuilder private var ring: some View {
+    ZStack {
+      Circle().stroke(Color.secondary.opacity(0.25), lineWidth: 4)
+      Circle()
+        .trim(from: 0, to: status.state == .saved ? 1 : status.fraction)
+        .stroke(
+          status.state == .saved ? Color.green : Color.accentColor,
+          style: StrokeStyle(lineWidth: 4, lineCap: .round)
+        )
+        .rotationEffect(.degrees(-90))
+        .animation(.easeInOut(duration: 0.3), value: status.fraction)
+      Image(systemName: icon)
+        .font(.system(size: 14, weight: .bold))
+        .foregroundColor(status.state == .saved ? .green : .accentColor)
+    }
+    .frame(width: 36, height: 36)
+    .accessibilityIdentifier("story-offline-ring")
+  }
+
+  private var icon: String {
+    switch status.state {
+    case .notSaved: return isOffline ? "wifi.slash" : "arrow.down"
+    case .saving: return "arrow.down"
+    case .saved: return "checkmark"
+    }
+  }
+
+  private func save() {
+    StoryOfflineController.shared.save(
+      story: story, albums: resolvedAlbums, albumViewModel: albumViewModel,
+      downloadViewModel: downloadViewModel)
   }
 }

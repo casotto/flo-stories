@@ -50,6 +50,8 @@ class APIManager {
     let configuration = URLSessionConfiguration.default
     configuration.timeoutIntervalForRequest = 30
 
+    ForceOffline.apply(to: configuration)
+
     if !extraProtocolClasses.isEmpty {
       configuration.protocolClasses = extraProtocolClasses + (configuration.protocolClasses ?? [])
     }
