@@ -13,7 +13,7 @@ struct HomeView: View {
   @ObservedObject private var networkMonitor = NetworkMonitor.shared
   @State private var showLoginSheet: Bool = false
   /// Debug: `-FLOStoryAutoOpen YES` opens the first story on launch (screenshot loop).
-  @State private var autoOpenStory: Bool = false
+  private static var didAutoOpenStory = false
 
   @EnvironmentObject var floooViewModel: FloooViewModel
   @EnvironmentObject var albumViewModel: AlbumViewModel
@@ -123,9 +123,7 @@ struct HomeView: View {
               }
             }
 
-            NavigationLink {
-              StoriesListView()
-            } label: {
+            NavigationLink(value: StoryRoute.list) {
               StatCard(
                 title: "Stories",
                 value: "Read & listen",
@@ -351,21 +349,24 @@ struct HomeView: View {
           .environmentObject(playerViewModel)
           .environmentObject(downloadViewModel)
       }
-      .navigationDestination(isPresented: $autoOpenStory) {
-        // `-FLOStoryAutoOpen list` opens the Stories list instead of the first story.
-        if UserDefaults.standard.string(forKey: "FLOStoryAutoOpen") == "list" {
-          StoriesListView()
-        } else if let story = StoryFeed.shared.stories.first {
-          StoryReaderView(story: story)
-        }
+      .navigationDestination(for: StoryRoute.self) { route in
+        StoryRouteView(route: route)
       }
       .onAppear {
         #if DEBUG
+          // `-FLOStoryAutoOpen YES` opens the first story, `-FLOStoryAutoOpen list` the list.
           let autoOpen = UserDefaults.standard.string(forKey: "FLOStoryAutoOpen")
+          // Once per launch: more than one HomeView can appear (tab variants).
           if (autoOpen == "list" || UserDefaults.standard.bool(forKey: "FLOStoryAutoOpen"))
-            && !autoOpenStory
+            && !Self.didAutoOpenStory
           {
-            autoOpenStory = true
+            Self.didAutoOpenStory = true
+            if autoOpen == "list" {
+              libraryRouter.homePath.append(StoryRoute.list)
+            } else if let story = StoryFeed.shared.stories.first {
+              libraryRouter.homePath.append(StoryRoute.list)
+              libraryRouter.homePath.append(StoryRoute.reader(storyId: story.id))
+            }
           }
         #endif
       }
