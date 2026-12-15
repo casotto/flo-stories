@@ -141,10 +141,17 @@ class PlayerViewModel: ObservableObject {
   private var hasTriggeredCache: Bool = false
 
   // MARK: - Listening log (Flo Stories)
-  /// Writes start/skip/complete/repeat events to a JSON-lines file; see
-  /// `ListeningTracker` in StoriesKit. Independent of scrobbling and `HistoryEntity`.
+  /// Writes v2 play/seg/seek records to a JSON-lines file; see `ListeningTracker` in
+  /// StoriesKit. Independent of scrobbling and `HistoryEntity`.
   let listeningLog = ListeningLog(fileURL: ListeningLog.defaultFileURL())
   let listeningTracker = ListeningTracker()
+  lazy var listeningRecorder = ListeningRecorder(log: listeningLog, tracker: listeningTracker)
+  /// Why the current song is about to be left, set by the transport paths and used by
+  /// the next track change or finish (stale after a few seconds).
+  var listeningEndHint: (reason: PlayEnd, at: Date)?
+  /// How the queue was started (album, shuffle, ...), for the `source` of its plays.
+  var pendingQueueSource: String?
+  var queueSource: String?
   /// The player item the tracker follows; ticks from any other item are ignored.
   var listeningItem: AVPlayerItem?
   /// Story set by the reader for the next queue it starts (one-shot).
@@ -155,6 +162,7 @@ class PlayerViewModel: ObservableObject {
   var artistIdByAlbumId: [String: String] = [:]
   #if DEBUG
     var debugSkippedSongIds: Set<String> = []
+    var debugDidSeekBack = false
   #endif
 
   /// Never-trapping now-playing accessor. Views (and cover-art / CarPlay /
@@ -200,6 +208,9 @@ class PlayerViewModel: ObservableObject {
 
   init() {
     self.player = AVQueuePlayer()
+    // A play left open by a killed app is closed (`end: "kill"`) before the restored
+    // queue touches the tracker.
+    self.listeningLog.recoverOpenPlay()
     self.player?.volume = UserDefaultsManager.playbackVolume
     self.observeCurrentItem(of: self.player)
     self.volumeBeforeMute = UserDefaultsManager.playbackVolume > 0 ? UserDefaultsManager.playbackVolume : 1.0
@@ -546,6 +557,7 @@ class PlayerViewModel: ObservableObject {
         return
       }
     }
+    noteListeningEnd(.end)
     nextSong()
     UserDefaultsManager.removeObject(key: UserDefaultsKeys.nowPlayingProgress)
   }
@@ -608,7 +620,10 @@ class PlayerViewModel: ObservableObject {
   }
 
   func addToQueue(idx: Int, item: [QueueEntity], playAudio: Bool = true) {
-    if playAudio { self.consumePlayContext(queue: item) }
+    if playAudio {
+      self.noteListeningEnd(.pick, overwrite: true)
+      self.consumePlayContext(queue: item)
+    }
     self.activeQueueIdx = idx
     self.queue = item
     self.setNowPlaying(playAudio: playAudio)
@@ -815,6 +830,7 @@ class PlayerViewModel: ObservableObject {
 
     // The preloaded item is now the current one; stop tracking it as "next".
     clearQueuedNextTracking()
+    noteListeningEnd(.end)
 
     activeQueueIdx = idx
     pruneItemIndexMap()
@@ -1098,6 +1114,7 @@ class PlayerViewModel: ObservableObject {
     guard isCrossfading, let incoming = crossfadePlayer, let incomingItem = crossfadeItem else {
       return
     }
+    noteListeningEnd(.end)
 
     isCrossfading = false
     crossfadeGeneration += 1
@@ -1482,6 +1499,7 @@ class PlayerViewModel: ObservableObject {
   func pause() {
     cancelCrossfade()
     player?.pause()
+    listeningPaused()
 
     self.isPlaying = false
     self.isRecoveringFromStall = false
@@ -1493,6 +1511,7 @@ class PlayerViewModel: ObservableObject {
   func stop() {
     cancelCrossfade()
     player?.pause()
+    noteListeningEnd(.stop)
     listeningFinish()
     player?.seek(to: CMTime.zero)
 
@@ -1513,8 +1532,9 @@ class PlayerViewModel: ObservableObject {
     let newTime = CMTime(
       seconds: progress * totalDuration, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
 
+    let seekFrom = player.map { CMTimeGetSeconds($0.currentTime()) }
     player?.seek(to: newTime)
-    listeningTracker.seek(to: progress * totalDuration)
+    listeningSeeked(from: seekFrom, to: progress * totalDuration)
 
     self.updateNowPlayingInfo(progress: progress, rate: 1.0)
 
@@ -1538,6 +1558,7 @@ class PlayerViewModel: ObservableObject {
 
   func playBySong<T: Playable>(idx: Int, item: T, isFromLocal: Bool) {
     learnArtistId(from: item)
+    pendingQueueSource = item is Album ? "album" : "other"
     let queue = PlaybackService.shared.addToQueue(item: item, isFromLocal: isFromLocal)
 
     self.addToQueue(idx: idx, item: queue)
@@ -1545,6 +1566,7 @@ class PlayerViewModel: ObservableObject {
 
   func playItem<T: Playable>(item: T, isFromLocal: Bool) {
     learnArtistId(from: item)
+    pendingQueueSource = item is Album ? "album" : "other"
     let queue = PlaybackService.shared.addToQueue(item: item, isFromLocal: isFromLocal)
 
     self.addToQueue(idx: 0, item: queue)
@@ -1607,6 +1629,7 @@ class PlayerViewModel: ObservableObject {
 
   func shuffleItem<T: Playable>(item: T, isFromLocal: Bool) {
     learnArtistId(from: item)
+    pendingQueueSource = "shuffle"
     var shuffledItem = item
     shuffledItem.songs.shuffle()
 
@@ -1627,6 +1650,7 @@ class PlayerViewModel: ObservableObject {
   }
 
   func playFromQueue(idx: Int) {
+    noteListeningEnd(.pick, overwrite: true)
     if let queued = queuedNextItem, queuedNextIdx == idx {
       advanceToTrack(at: idx)
       return
@@ -1915,6 +1939,7 @@ class PlayerViewModel: ObservableObject {
 
   /// "Clear Queue": stops playback and empties the queue.
   func clearQueue() {
+    noteListeningEnd(.stop, overwrite: true)
     destroyPlayerAndQueue()
     queue = []
     activeQueueIdx = 0
@@ -1924,6 +1949,7 @@ class PlayerViewModel: ObservableObject {
   }
 
   func prevSong() {
+    noteListeningEnd(.prev, overwrite: true)
     // TODO: handle experience saat album abis -> balik ke index 0 -> prevSong() -> expect nya i guess ke index .count?
     if self.activeQueueIdx != 0 {
       if self.playbackMode != PlaybackMode.repeatOnce {
@@ -1943,6 +1969,7 @@ class PlayerViewModel: ObservableObject {
       return
     }
     lastNextSongFire = Date()
+    noteListeningEnd(.next)
     stallRetryCount = 0
     isRecoveringFromStall = false
     isMediaLoading = false
@@ -2255,6 +2282,8 @@ extension PlayerViewModel {
       storyContext = nil
     }
     pendingStoryId = nil
+    queueSource = pendingQueueSource
+    pendingQueueSource = nil
     if let storyContext, let data = try? JSONEncoder().encode(storyContext) {
       UserDefaults.standard.set(data, forKey: Self.storyContextKey)
     } else {
@@ -2275,23 +2304,67 @@ extension PlayerViewModel {
   }
 
   func startListeningLog() {
-    let log = listeningLog
-    let tracker = listeningTracker
-    log.readAll(callbackQueue: .main) { events in
-      tracker.seed(recentStarts: ListeningTracker.lastStarts(in: events))
-      #if DEBUG
-        // `-FLOLogDump YES` prints the file path and the latest events at launch.
-        if UserDefaults.standard.bool(forKey: "FLOLogDump") {
-          print("[ListeningLog] \(log.fileURL.path) (\(events.count) events)")
-          let encoder = JSONEncoder()
-          encoder.dateEncodingStrategy = .iso8601
-          encoder.outputFormatting = [.sortedKeys]
-          for e in events.suffix(30) {
-            if let d = try? encoder.encode(e) { print("[ListeningLog] " + String(decoding: d, as: UTF8.self)) }
-          }
-        }
-      #endif
+    listeningTracker.environment = { [weak self] in
+      PlayEnvironment(
+        offline: !NetworkMonitor.shared.isOnline || !NetworkMonitor.shared.isServerReachable,
+        route: Self.listeningRoute(), device: Self.deviceModel, app: Self.appVersion)
     }
+    #if DEBUG
+      // `-FLOLogDump YES` prints the file path and the latest lines at launch.
+      if UserDefaults.standard.bool(forKey: "FLOLogDump") {
+        let log = listeningLog
+        DispatchQueue.global(qos: .utility).async {
+          let records = log.readRecords()
+          print("[ListeningLog] \(log.fileURL.path) (\(records.count) lines)")
+          for r in records.suffix(30) { print("[ListeningLog] " + (ListeningLog.line(r) ?? "?")) }
+        }
+      }
+    #endif
+  }
+
+  /// Hook set by the story reader's controller: the top block the reader shows for a story.
+  static var storyBlockProvider: ((String) -> String?)?
+
+  /// The output the audio goes to, as the log names it.
+  static func listeningRoute() -> String {
+    guard let port = AVAudioSession.sharedInstance().currentRoute.outputs.first?.portType else {
+      return "other"
+    }
+    switch port {
+    case .headphones, .usbAudio: return "headphones"
+    case .builtInSpeaker, .builtInReceiver: return "speaker"
+    case .carAudio: return "car"
+    case .airPlay: return "airplay"
+    case .bluetoothA2DP, .bluetoothLE, .bluetoothHFP: return "bluetooth"
+    default: return "other"
+    }
+  }
+
+  /// Hardware model, e.g. `iPhone17,1` (the simulated model in the simulator).
+  static let deviceModel: String = {
+    if let sim = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] { return sim }
+    var info = utsname()
+    uname(&info)
+    let id = withUnsafeBytes(of: &info.machine) { raw in
+      String(decoding: raw.prefix(while: { $0 != 0 }), as: UTF8.self)
+    }
+    return id.isEmpty ? UIDevice.current.model : id
+  }()
+
+  static let appVersion: String? =
+    Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+
+  /// Records why the current song is about to be left. Without `overwrite` a reason
+  /// set in the last seconds wins (a natural end goes through `nextSong` too).
+  func noteListeningEnd(_ reason: PlayEnd, overwrite: Bool = false) {
+    if !overwrite, let hint = listeningEndHint, Date().timeIntervalSince(hint.at) < 3 { return }
+    listeningEndHint = (reason, Date())
+  }
+
+  private func takeListeningEndHint() -> PlayEnd? {
+    defer { listeningEndHint = nil }
+    guard let hint = listeningEndHint, Date().timeIntervalSince(hint.at) < 3 else { return nil }
+    return hint.reason
   }
 
   /// Read-only: the story the playing song counts for (same rule as the log), or nil.
@@ -2326,11 +2399,20 @@ extension PlayerViewModel {
   /// Called from `applyCommonTrackState`: every manual swap, gapless advance and
   /// crossfade promotion passes through it.
   func listeningTrackChanged(to item: AVPlayerItem) {
-    let events = listeningTracker.setTrack(
-      listeningTrack(), storyId: currentStoryId(),
-      finalPosition: listeningFinalPosition(of: listeningItem), at: Date())
+    let storyId = currentStoryId()
+    let context = PlayContext(
+      storyId: storyId,
+      storyBlock: storyId.flatMap { id in
+        Self.storyBlockProvider?(id)
+          ?? ReadingPositionStore(url: ReadingPositionStore.defaultURL()).position(forStory: id)?.blockID
+      },
+      source: storyId != nil ? "story" : (queueSource ?? "other"))
+    let records = listeningTracker.setTrack(
+      listeningTrack(), context: context,
+      finalPosition: listeningFinalPosition(of: listeningItem), at: Date(),
+      end: takeListeningEndHint())
     listeningItem = item
-    record(events)
+    record(records)
   }
 
   func listeningTick(currentTime: Double) {
@@ -2344,27 +2426,39 @@ extension PlayerViewModel {
   /// End of queue, queue cleared: close the play, keep the song current.
   func listeningFinish() {
     let position = listeningFinalPosition(of: listeningItem)
-    record(listeningTracker.finish(finalPosition: position, at: Date()))
+    record(listeningTracker.finish(finalPosition: position, at: Date(), end: takeListeningEndHint()))
+  }
+
+  /// The user paused: close the stretch being heard at the player's own time.
+  func listeningPaused() {
+    guard let item = listeningItem, !isLiveRadio else { return }
+    let time = CMTimeGetSeconds(item.currentTime())
+    record(listeningTracker.pause(position: time.isFinite ? time : nil, at: Date()))
+  }
+
+  /// The user seeked from `from` (the player's time before) to `to`.
+  func listeningSeeked(from: Double?, to: Double) {
+    record(listeningTracker.seek(from: from, to: to, at: Date()))
   }
 
   func listeningRadioStarted() {
     record(
       listeningTracker.setTrack(
-        nil, storyId: nil, finalPosition: listeningFinalPosition(of: listeningItem), at: Date()))
+        nil, context: PlayContext(), finalPosition: listeningFinalPosition(of: listeningItem),
+        at: Date(), end: .stop))
+    listeningEndHint = nil
     listeningItem = nil
     pendingStoryId = nil
     storyContext = nil
     UserDefaults.standard.removeObject(forKey: Self.storyContextKey)
   }
 
-  private func record(_ events: [ListeningEvent]) {
-    guard !events.isEmpty else { return }
-    listeningLog.append(events)
+  /// Appends the records and keeps the open play on disk (`ListeningRecorder`).
+  private func record(_ records: [ListeningRecord]) {
+    listeningRecorder.commit(records, at: Date())
     #if DEBUG
-      for e in events {
-        playerLog_listening.debug(
-          "listening \(e.event.rawValue, privacy: .public) '\(e.title ?? e.songId, privacy: .public)' pos=\(e.position) played=\(e.played ?? -1) story=\(e.storyId ?? "-", privacy: .public)"
-        )
+      for r in records {
+        playerLog_listening.debug("listening \(ListeningLog.line(r) ?? "?", privacy: .public)")
       }
     #endif
   }
@@ -2375,6 +2469,14 @@ extension PlayerViewModel {
     /// heard; songs at even indexes play to the end (pair it with a short first
     /// track, e.g. Inferno's 36 s "Introit", and `-playbackVolume 0`).
     private func debugListeningDrive() {
+      // `-FLOSeekBackAfter N`: once per launch, after N s heard, seek back 10 s.
+      let seekBackAfter = UserDefaults.standard.double(forKey: "FLOSeekBackAfter")
+      if seekBackAfter > 0, !debugDidSeekBack, listeningTracker.playedSeconds >= seekBackAfter,
+        totalDuration.isFinite, totalDuration > 0, let pos = listeningTracker.position
+      {
+        debugDidSeekBack = true
+        DispatchQueue.main.async { self.seek(to: max(0, pos - 10) / self.totalDuration) }
+      }
       let skipAfter = UserDefaults.standard.double(forKey: "FLOListenSkipAfter")
       if skipAfter > 0, activeQueueIdx % 2 == 1, let songId = nowPlaying.id,
         !debugSkippedSongIds.contains(songId), listeningTracker.playedSeconds >= skipAfter

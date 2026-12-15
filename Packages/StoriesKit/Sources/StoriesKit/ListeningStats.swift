@@ -336,3 +336,16 @@ public enum ListeningSeed {
     return out.filter { $0.at <= now }
   }
 }
+
+// MARK: - From v2 records
+
+extension ListeningSummary {
+  /// The summary of a log that holds v1 events and v2 records: v2 plays are turned
+  /// back into start/repeat/skip/complete first (`ListeningDerivation`).
+  public static func build(
+    records: [ListeningRecord], open: OpenPlay? = nil, window: ListeningWindow = .all,
+    now: Date = Date(), rules: ListeningRules = .default
+  ) -> ListeningSummary {
+    build(ListeningDerivation.events(from: records, open: open, rules: rules), window: window, now: now)
+  }
+}

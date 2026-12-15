@@ -773,9 +773,13 @@ struct StoryBlockFramesKey: PreferenceKey {
 
   private var cancellables = Set<AnyCancellable>()
   private var saveScheduled = false
+  /// `read` records for the listening log: one per story per 30 s, plus on leaving.
+  private let readThrottle = ReadLogThrottle()
 
   private init() {
     let player = PlayerViewModel.shared
+    let positions = self.positions
+    PlayerViewModel.storyBlockProvider = { positions.position(forStory: $0)?.blockID }
     // `@Published` fires before the value is stored: read after the main-queue hop.
     Publishers.CombineLatest3(player.$queue, player.$activeQueueIdx, player.$shouldHidePlayer)
       .map { _ in () }
@@ -812,9 +816,14 @@ struct StoryBlockFramesKey: PreferenceKey {
   func readerDisappeared(storyId: String) {
     Self.log.debug("reader disappeared \(storyId, privacy: .public)")
     visibleStories.remove(storyId)
+    if let read = readThrottle.leave(storyId: storyId, at: Date()) { logRead(read) }
   }
 
   func record(_ position: ReadingPosition, storyId: String) {
+    let saved = StoryOfflineController.shared.statuses[storyId]?.state == .saved
+    if let read = readThrottle.note(storyId: storyId, block: position.blockID, saved: saved, at: Date()) {
+      logRead(read)
+    }
     guard positions.set(position, forStory: storyId) else { return }
     Self.log.debug(
       "position \(storyId, privacy: .public) -> \(position.blockID, privacy: .public) (album \(position.albumBlockID ?? "-", privacy: .public))"
@@ -827,6 +836,12 @@ struct StoryBlockFramesKey: PreferenceKey {
   func saveNow() {
     saveScheduled = false
     try? positions.save()
+  }
+
+  private func logRead(_ read: ReadRecord) {
+    PlayerViewModel.shared.listeningLog.append(.read(read))
+    Self.log.debug(
+      "read \(read.storyId, privacy: .public) \(read.block, privacy: .public) saved=\(read.saved)")
   }
 
   /// Home tab, stack rebuilt as Stories list → reader; the reader restores the saved block.
