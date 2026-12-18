@@ -285,6 +285,8 @@ struct StoryAlbumBlock: View {
         Link("On Bandcamp", destination: url).font(.caption)
       }
     }
+    // A container: without it the block's id replaces the ids inside it (story-play, …).
+    .accessibilityElement(children: .contain)
     .accessibilityIdentifier("story-album-\(StoryResolver.fold(ref.title))")
     .task(id: album?.id) {
       #if DEBUG
