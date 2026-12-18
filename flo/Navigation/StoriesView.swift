@@ -24,6 +24,10 @@ struct StoriesListView: View {
   /// Synced from the stories server (Preferences > Stories), cached on disk, bundled
   /// story when nothing was ever synced. Refreshes on appear and on pull-to-refresh.
   @ObservedObject private var feed = StoryFeed.shared
+  /// Story album cards resolve against `albumViewModel.albums`. The reader fetches it only
+  /// when empty (a full fetch is the whole library), so pull-to-refresh is where a
+  /// newly downloaded album gets picked up within a session.
+  @EnvironmentObject var albumViewModel: AlbumViewModel
 
   var body: some View {
     List {
@@ -43,7 +47,10 @@ struct StoriesListView: View {
       }
     }
     .navigationTitle("Stories")
-    .refreshable { await feed.refreshAndWait() }
+    .refreshable {
+      await feed.refreshAndWait()
+      await albumViewModel.refreshAlbums()
+    }
     .onAppear { feed.refresh() }
   }
 }
