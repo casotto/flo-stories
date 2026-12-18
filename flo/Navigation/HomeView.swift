@@ -74,6 +74,16 @@ struct HomeView: View {
     }
   }
 
+  /// Read by the live-server UI tests (`home-connection`), and by VoiceOver.
+  private var connectionLabel: String {
+    switch connectionState {
+    case .online: return "online"
+    case .offline: return "offline"
+    case .expired: return "expired"
+    case .freshInstall: return "fresh-install"
+    }
+  }
+
   private func hasConfiguredServer() -> Bool {
     UserDefaults.standard.string(forKey: "serverURL") != nil
   }
@@ -144,6 +154,8 @@ struct HomeView: View {
                     .offset(x: 12, y: -12)
                 }
               }
+              .accessibilityIdentifier("home-connection")
+              .accessibilityValue(connectionLabel)
             }
 
             NavigationLink(value: StoryRoute.list) {

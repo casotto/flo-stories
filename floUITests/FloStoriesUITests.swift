@@ -18,8 +18,13 @@ final class FloStoriesUITests: XCTestCase {
   /// Nothing listens on port 9 (discard): the sync fails fast and offline.
   private let deadStoriesServer = "http://127.0.0.1:9"
 
-  override func setUp() {
+  override func setUpWithError() throws {
     continueAfterFailure = false
+    // -FLOUITest deletes the saved login: never on the simulator kept logged in for
+    // the live-server tests (Tools/live-tests.sh).
+    try XCTSkipIf(
+      ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] == "flo-live",
+      "flo-live keeps a real login; offline UI tests run on another simulator.")
   }
 
   private func launch(_ extra: [String] = []) -> XCUIApplication {

@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		579900000000000000000011 /* FloLiveServerUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 579900000000000000000010 /* FloLiveServerUITests.swift */; };
 		579900000000000000000002 /* FloStoriesUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 579900000000000000000001 /* FloStoriesUITests.swift */; };
 		579900000000000000000004 /* StayLoggedInTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 579900000000000000000003 /* StayLoggedInTests.swift */; };
 		02E566BC379A4C25B4AB907C /* CachedSongsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8455A32A2A31C3AA7C4DC99 /* CachedSongsView.swift */; };
@@ -231,6 +232,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		579900000000000000000010 /* FloLiveServerUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloLiveServerUITests.swift; sourceTree = "<group>"; };
 		579900000000000000000001 /* FloStoriesUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloStoriesUITests.swift; sourceTree = "<group>"; };
 		579900000000000000000003 /* StayLoggedInTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StayLoggedInTests.swift; sourceTree = "<group>"; };
 		579900000000000000000005 /* floUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = floUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -441,6 +443,7 @@
 			isa = PBXGroup;
 			children = (
 				579900000000000000000001 /* FloStoriesUITests.swift */,
+				579900000000000000000010 /* FloLiveServerUITests.swift */,
 			);
 			path = floUITests;
 			sourceTree = "<group>";
@@ -927,6 +930,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				579900000000000000000002 /* FloStoriesUITests.swift in Sources */,
+				579900000000000000000011 /* FloLiveServerUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -330,6 +330,7 @@ struct StoryAlbumBlock: View {
         if let album, isOffline, !AlbumService.shared.checkIfAlbumDownloaded(albumID: album.id) {
           Label("Not saved for offline", systemImage: "wifi.slash")
             .font(.subheadline).foregroundColor(.secondary)
+            .accessibilityIdentifier("story-not-saved")
         } else if let album {
           Button {
             play(album)
@@ -355,6 +356,7 @@ struct StoryAlbumBlock: View {
         } else {
           Label("Not in your library yet", systemImage: "exclamationmark.circle")
             .font(.subheadline).foregroundColor(.secondary)
+            .accessibilityIdentifier("story-missing")
         }
       }
       Spacer(minLength: 0)
