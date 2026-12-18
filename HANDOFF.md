@@ -24,7 +24,7 @@ Flo Stories is a fork of [flo](https://github.com/kepelet/flo) (MIT, a native Sw
 - The simulator viewer is `DeviceHub.app` inside Xcode (Xcode 27 has no Simulator.app). Simulator: iPhone 18 Pro `E7A57514-C253-458C-9E3A-CA1FD206C3C7`.
 - **The new bundle ID starts logged out.** The user logs in themselves (LAN `http://192.168.1.10:4533`, or `https://music.baramvino.com`). Never ask for the password.
 - Tests (2026-12-18): `xcodebuild test -project flo.xcodeproj -scheme flo -destination 'id=<sim>'` runs `floTests` (309 unit) and `floUITests` (7 XCUITests, about 2 min); StoriesKit: `cd Packages/StoriesKit && swift test` (115). UI tests launch with `-FLOUITest YES` (DEBUG only: logs out, animations off) and a dead stories server `-FLOStoriesServerURL http://127.0.0.1:9`, so they never need the tower or a login. Add one UI test per new user flow in `floUITests/FloStoriesUITests.swift`.
-- One branch: everything (v2 listening log, stay-logged-in, pull-to-refresh fix, labels, all agent slices) was merged into `main` on 2026-12-18. Work on `main` in `/Users/mcasotto/ios_app/flo-release`, or in a worktree merged back the same day.
+- One branch: everything (v2 listening log, stay-logged-in, pull-to-refresh fix, labels, all agent slices) was merged into `main` on 2026-12-18. Work on `main` in `/Users/mcasotto/ios_app/flo-stories` (the only checkout), or in a worktree merged back the same day. Architecture, the hard-fork policy and upstream intake: `CLAUDE.md`; ledger: `UPSTREAM.md`.
 - IDE "Cannot find type … in scope" errors are SourceKit noise; trust `xcodebuild`.
 
 ## Distribution (same pattern as weightlog; skills in `../.claude/skills/`)
