@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		579900000000000000000002 /* FloStoriesUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 579900000000000000000001 /* FloStoriesUITests.swift */; };
+		579900000000000000000004 /* StayLoggedInTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 579900000000000000000003 /* StayLoggedInTests.swift */; };
 		02E566BC379A4C25B4AB907C /* CachedSongsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8455A32A2A31C3AA7C4DC99 /* CachedSongsView.swift */; };
 		0AD0C2EC6B75E69FAE803F08 /* CoreDataManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15235A548CA629C5DC234A0D /* CoreDataManagerTests.swift */; };
 		0C1A2B3C4D5E6F7A8B9C0D1E /* LibraryCacheManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C2A3B4C5D6E7F8A9B0C1D2E /* LibraryCacheManager.swift */; };
@@ -191,6 +193,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		57990000000000000000000B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C4E8D9502B763BA900C2353E /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C4E8D9572B763BA900C2353E;
+			remoteInfo = flo;
+		};
 		B80C8A13C1435D0785A7B14B /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = C4E8D9502B763BA900C2353E /* Project object */;
@@ -222,6 +231,9 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		579900000000000000000001 /* FloStoriesUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloStoriesUITests.swift; sourceTree = "<group>"; };
+		579900000000000000000003 /* StayLoggedInTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StayLoggedInTests.swift; sourceTree = "<group>"; };
+		579900000000000000000005 /* floUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = floUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		0C2A3B4C5D6E7F8A9B0C1D2E /* LibraryCacheManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryCacheManager.swift; sourceTree = "<group>"; };
 		0D2A3B4C5D6E7F8A9B0C1D2E /* CoverArtCacheManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverArtCacheManager.swift; sourceTree = "<group>"; };
 		0E2A3B4C5D6E7F8A9B0C1D2E /* LikedSongsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LikedSongsView.swift; sourceTree = "<group>"; };
@@ -385,6 +397,13 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		579900000000000000000009 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		5793235D7C1F721BA9A420D9 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -418,6 +437,14 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		579900000000000000000006 /* floUITests */ = {
+			isa = PBXGroup;
+			children = (
+				579900000000000000000001 /* FloStoriesUITests.swift */,
+			);
+			path = floUITests;
+			sourceTree = "<group>";
+		};
 		3187E4E95236423EE8702B86 /* CarPlay */ = {
 			isa = PBXGroup;
 			children = (
@@ -463,6 +490,7 @@
 				C1D2E3F4A5B60718293A4B5D /* PinnedAlbumsTests.swift */,
 				610783432ED4ED3D44204F4C /* UserAuthDecodingTests.swift */,
 				4D5CDC0FFBED576BEE3A0C01 /* UserDefaultsManagerTests.swift */,
+				579900000000000000000003 /* StayLoggedInTests.swift */,
 			);
 			name = floTests;
 			path = floTests;
@@ -653,6 +681,7 @@
 				C4E8D9592B763BA900C2353E /* Products */,
 				6BEE21E914C1B4C06D14C578 /* Frameworks */,
 				6789EB37355A658EBDE0012F /* floTests */,
+				579900000000000000000006 /* floUITests */,
 			);
 			sourceTree = "<group>";
 		};
@@ -662,6 +691,7 @@
 				C4E8D9582B763BA900C2353E /* flo.app */,
 				C42B258D2F4458ED00E62008 /* flo Watch Watch App.app */,
 				6A9F81F9C96481A86DE61DC9 /* floTests.xctest */,
+				579900000000000000000005 /* floUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -724,6 +754,24 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		579900000000000000000007 /* floUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 57990000000000000000000D /* Build configuration list for PBXNativeTarget "floUITests" */;
+			buildPhases = (
+				579900000000000000000008 /* Sources */,
+				579900000000000000000009 /* Frameworks */,
+				57990000000000000000000A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				57990000000000000000000C /* PBXTargetDependency */,
+			);
+			name = floUITests;
+			productName = floUITests;
+			productReference = 579900000000000000000005 /* floUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 		1320193087A52EB195D8BD49 /* floTests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 4A924AE078813BF6809EC787 /* Build configuration list for PBXNativeTarget "floTests" */;
@@ -795,6 +843,9 @@
 				LastSwiftUpdateCheck = 2630;
 				LastUpgradeCheck = 2600;
 				TargetAttributes = {
+					579900000000000000000007 = {
+						TestTargetID = C4E8D9572B763BA900C2353E;
+					};
 					C42B258C2F4458ED00E62008 = {
 						CreatedOnToolsVersion = 26.3;
 					};
@@ -827,11 +878,19 @@
 				C4E8D9572B763BA900C2353E /* flo */,
 				C42B258C2F4458ED00E62008 /* flo Watch Watch App */,
 				1320193087A52EB195D8BD49 /* floTests */,
+				579900000000000000000007 /* floUITests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		57990000000000000000000A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		B074F28E913F5152E319E820 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -863,6 +922,14 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		579900000000000000000008 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				579900000000000000000002 /* FloStoriesUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		C42B25892F4458ED00E62008 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -1045,12 +1112,18 @@
 				F1A2B3C4D5E6F07182A3B4C6 /* TabSelectionClampingTests.swift in Sources */,
 				C1D2E3F4A5B60718293A4B5C /* PinnedAlbumsTests.swift in Sources */,
 				48ADEC12F9F42A971F3E1BEC /* UserDefaultsManagerTests.swift in Sources */,
+				579900000000000000000004 /* StayLoggedInTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		57990000000000000000000C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C4E8D9572B763BA900C2353E /* flo */;
+			targetProxy = 57990000000000000000000B /* PBXContainerItemProxy */;
+		};
 		20C3ED7420DC60B59B5CF6B3 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			name = flo;
@@ -1066,6 +1139,36 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		57990000000000000000000E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.miniapps.flostories.floUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = flo;
+			};
+			name = Debug;
+		};
+		57990000000000000000000F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.miniapps.flostories.floUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = flo;
+			};
+			name = Release;
+		};
 		00F9006B3FEDC232AE05B8B7 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1431,6 +1534,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		57990000000000000000000D /* Build configuration list for PBXNativeTarget "floUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				57990000000000000000000E /* Debug */,
+				57990000000000000000000F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		4A924AE078813BF6809EC787 /* Build configuration list for PBXNativeTarget "floTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

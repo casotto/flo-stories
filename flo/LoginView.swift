@@ -162,9 +162,15 @@ struct Login: View {
         .autocapitalization(.none)
         .disableAutocorrection(true)
         .textContentType(.none)
+        .accessibilityIdentifier(Self.fieldID(title))
     }
     .padding(.horizontal, 15)
     .padding(.bottom, 10)
+  }
+
+  /// "Server URL" → "login-server-url" (floUITests).
+  static func fieldID(_ title: String) -> String {
+    "login-" + title.lowercased().replacingOccurrences(of: " ", with: "-")
   }
 
   private func secureFormField(title: String, text: Binding<String>, placeholder: String)
@@ -179,6 +185,7 @@ struct Login: View {
           RoundedRectangle(cornerRadius: 8)
             .stroke(.accent, lineWidth: 1)
         )
+        .accessibilityIdentifier(Self.fieldID(title))
     }
     .padding(.horizontal, 15)
     .padding(.bottom, 10)

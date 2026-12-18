@@ -66,6 +66,16 @@
             <SkippedTests>
             </SkippedTests>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "579900000000000000000007"
+               BuildableName = "floUITests.xctest"
+               BlueprintName = "floUITests"
+               ReferencedContainer = "container:flo.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

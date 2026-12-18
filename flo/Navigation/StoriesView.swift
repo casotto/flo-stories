@@ -80,6 +80,8 @@ struct StoriesSyncStatusLine: View {
     .textCase(nil)
     .foregroundColor(.secondary)
     .lineLimit(2)
+    // One element (icon + text): VoiceOver reads one line, UI tests read the label.
+    .accessibilityElement(children: .combine)
     .accessibilityIdentifier("stories-sync-status")
   }
 
