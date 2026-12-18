@@ -122,4 +122,60 @@ final class FloLiveServerUITests: XCTestCase {
     XCTAssertTrue(last.exists, "never reached the story's last album")
     XCTAssertFalse(element(app, "story-missing").exists)
   }
+
+  private func shot(_ app: XCUIApplication, _ name: String) {
+    let a = XCTAttachment(screenshot: app.screenshot())
+    a.name = name
+    a.lifetime = .keepAlways
+    add(a)
+  }
+
+  // MARK: Reading while playing (the user's subway flow)
+
+  /// Open "442 Records Later", play an album, scroll on, open another album, then the
+  /// "Back to story" pill. Each step must feel immediate: the reader used to refold the
+  /// whole library on every redraw (66% CPU idle, 109% while playing).
+  func testPlayScrollOpenAlbumAndBackToStoryStayFast() {
+    let app = launch()
+    assertOnline(app)
+    waitFor(element(app, "home-stories")).tap()
+    waitFor(element(app, "story-row-pack-rat-punk-2026")).tap()
+
+    let play = waitFor(element(app, "story-play"), timeout: 60)
+    play.tap()
+
+    var t = Date()
+    for _ in 0..<4 { app.swipeUp() }
+    let scrolling = Date().timeIntervalSince(t)
+
+    let openAlbums = app.descendants(matching: .any).matching(identifier: "story-open-album")
+    let openAlbum = openAlbums.allElementsBoundByIndex.first { $0.isHittable }
+    XCTAssertNotNil(openAlbum, "no visible “Open album” after scrolling")
+    t = Date()
+    openAlbum?.tap()
+    let pill = waitFor(element(app, "back-to-story"), timeout: 10)
+    let opening = Date().timeIntervalSince(t)
+
+    shot(app, "1 album opened, pill showing")
+    t = Date()
+    pill.tap()
+    // The album page closes and the pill goes away once the reader is on screen.
+    XCTAssertTrue(pill.waitForNonExistence(timeout: 5), "pill still shown after tapping it")
+    let back = Date().timeIntervalSince(t)
+    shot(app, "2 right after tapping Back to story")
+    // Back in the reader, at the place left (not the top): an "Open album" is on screen.
+    // The album page shows no story elements: an "Open album" means the reader is back.
+    waitFor(openAlbums.firstMatch, timeout: 5)
+    shot(app, "3 back in the story")
+    XCTAssertFalse(element(app, "back-to-story").exists, "pill still shown in the reader")
+
+    let report = String(format: "4 swipes %.1f s, open album %.1f s, back to story %.1f s", scrolling, opening, back)
+    XCTContext.runActivity(named: report) { _ in }
+    print("FLO-TIMING \(report)")
+    // Swipe time is mostly XCUITest waiting for the app to idle: reported, not asserted.
+    // CPU while reading is guarded by StoryAlbumIndexTests and measured by hand (HANDOFF).
+    // Generous: these include XCUITest waiting for idle; screenshots show ~1 s on device.
+    XCTAssertLessThan(opening, 6, report)
+    XCTAssertLessThan(back, 6, report)
+  }
 }

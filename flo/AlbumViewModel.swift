@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import StoriesKit
 
 class AlbumViewModel: ObservableObject {
   @Published var artists: [Artist] = []
@@ -13,10 +14,32 @@ class AlbumViewModel: ObservableObject {
   @Published var playlist: Playlist = Playlist()
   @Published var songs: [Song] = []
   @Published var artistAlbums: [Album] = []
-  @Published var albums: [Album] = []
+  @Published var albums: [Album] = [] { didSet { _storyIndex = nil } }
   @Published var album: Album = Album()
   @Published var starredSongs: [Song] = []
-  @Published var downloadedAlbums: [Album] = []
+  @Published var downloadedAlbums: [Album] = [] { didSet { _downloadedStoryIndex = nil } }
+
+  // Story album cards look albums up on every redraw. Folding the whole library each
+  // time made the reader burn a CPU core (hot phone, slow scroll): build the index
+  // once per list, on first use after it changes.
+  private var _storyIndex: StoryAlbumIndex<Album>?
+  private var _downloadedStoryIndex: StoryAlbumIndex<Album>?
+
+  /// `albums` (the library), indexed for `StoryAlbumRef` lookups.
+  var storyIndex: StoryAlbumIndex<Album> {
+    if let index = _storyIndex { return index }
+    let index = StoryAlbumIndex(albums)
+    _storyIndex = index
+    return index
+  }
+
+  /// `downloadedAlbums`, indexed for `StoryAlbumRef` lookups.
+  var downloadedStoryIndex: StoryAlbumIndex<Album> {
+    if let index = _downloadedStoryIndex { return index }
+    let index = StoryAlbumIndex(downloadedAlbums)
+    _downloadedStoryIndex = index
+    return index
+  }
   @Published var recentlyPlayedAlbums: [Album] = []
   @Published var recentlyAddedAlbums: [Album] = []
 

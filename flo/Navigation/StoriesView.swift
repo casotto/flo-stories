@@ -241,7 +241,9 @@ struct StoryAlbumBlock: View {
   var storyId: String? = nil
 
   @EnvironmentObject var albumViewModel: AlbumViewModel
-  @EnvironmentObject var playerViewModel: PlayerViewModel
+  /// Not observed: the player publishes progress every second, and observing it made
+  /// every card of the story redraw with it. The card only needs it to start playback.
+  private var playerViewModel: PlayerViewModel { .shared }
   @EnvironmentObject var downloadViewModel: DownloadViewModel
   @ObservedObject private var network = NetworkMonitor.shared
   @ObservedObject private var offline = StoryOfflineController.shared
@@ -254,7 +256,7 @@ struct StoryAlbumBlock: View {
   /// downloaded copy first, so play and cover use what is on the device.
   private var album: Album? {
     if isOffline, let local = downloadedAlbum { return local }
-    return StoryResolver.resolve(ref, in: albumViewModel.albums) ?? downloadedAlbum
+    return albumViewModel.storyIndex.resolve(ref) ?? downloadedAlbum
   }
 
   /// flo's downloaded albums (Core Data), matched by the id saved with the story,
@@ -266,7 +268,7 @@ struct StoryAlbumBlock: View {
     {
       return match
     }
-    return StoryResolver.resolve(ref, in: downloaded)
+    return albumViewModel.downloadedStoryIndex.resolve(ref)
   }
 
   var body: some View {
@@ -347,14 +349,15 @@ struct StoryAlbumBlock: View {
           .disabled(isStarting)
           .accessibilityIdentifier("story-play")
 
-          NavigationLink {
-            AlbumView(viewModel: albumViewModel)
-              .environmentObject(playerViewModel)
-              .environmentObject(downloadViewModel)
-              .onAppear { albumViewModel.setActiveAlbum(album: album) }
-          } label: {
+          // A value on Home's path (not a destination view), so "Back to story" can pop
+          // it: setting the path to [list, reader] did nothing while a destination view
+          // sat on top of the reader.
+          NavigationLink(
+            value: LibraryDestination.album(id: album.id, name: album.name, artist: album.artist)
+          ) {
             Label("Open album", systemImage: "chevron.right").font(.subheadline)
           }
+          .accessibilityIdentifier("story-open-album")
         } else {
           Label("Not in your library yet", systemImage: "exclamationmark.circle")
             .font(.subheadline).foregroundColor(.secondary)
@@ -555,7 +558,7 @@ struct StoryOfflineBar: View {
     var result: [(key: String, album: Album)] = []
     for block in story.blocks {
       guard case .album(let ref) = block, seen.insert(block.id).inserted,
-        let album = StoryResolver.resolve(ref, in: albumViewModel.albums)
+        let album = albumViewModel.storyIndex.resolve(ref)
       else { continue }
       #if DEBUG
         // Debug: `-FLOStorySaveOnly inferno` saves only that album (keeps sim runs small).
