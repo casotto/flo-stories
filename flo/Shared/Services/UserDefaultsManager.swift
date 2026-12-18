@@ -112,6 +112,18 @@ class UserDefaultsManager {
     }
   }
 
+  /// The user turned "Save login info" off; by default the password is kept so a
+  /// Navidrome session timeout (24 h on the tower) re-logs in silently.
+  static var saveLoginOptOut: Bool {
+    get {
+      return UserDefaults.standard.bool(forKey: UserDefaultsKeys.saveLoginOptOut)
+    }
+
+    set {
+      UserDefaults.standard.set(newValue, forKey: UserDefaultsKeys.saveLoginOptOut)
+    }
+  }
+
   static var LRCLIBServerURL: String {
     get {
       return UserDefaults.standard.string(forKey: UserDefaultsKeys.LRCLIBServerURL) ?? ""

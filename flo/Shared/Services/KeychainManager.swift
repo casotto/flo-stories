@@ -115,6 +115,38 @@ class KeychainManager {
     #endif
   }
 
+  static func getServerURL() throws -> String? {
+    #if targetEnvironment(macCatalyst)
+      return try store.get(KeychainKeys.serverURL)
+    #else
+      return try keychain.get(KeychainKeys.serverURL)
+    #endif
+  }
+
+  static func setServerURL(newValue: String) throws {
+    #if targetEnvironment(macCatalyst)
+      try store.set(newValue, for: KeychainKeys.serverURL)
+    #else
+      try keychain.set(newValue, key: KeychainKeys.serverURL)
+    #endif
+  }
+
+  static func getUsername() throws -> String? {
+    #if targetEnvironment(macCatalyst)
+      return try store.get(KeychainKeys.username)
+    #else
+      return try keychain.get(KeychainKeys.username)
+    #endif
+  }
+
+  static func setUsername(newValue: String) throws {
+    #if targetEnvironment(macCatalyst)
+      try store.set(newValue, for: KeychainKeys.username)
+    #else
+      try keychain.set(newValue, key: KeychainKeys.username)
+    #endif
+  }
+
   static func getAuthMode() throws -> AuthMode? {
     #if targetEnvironment(macCatalyst)
       guard let rawValue = try store.get(authModeKey) else { return nil }

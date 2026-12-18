@@ -440,6 +440,7 @@ struct PreferencesView: View {
                     showLoginSheet = true
                   } else {
                     authViewModel.destroySavedPassword()
+                    UserDefaultsManager.saveLoginOptOut = true
 
                     if UserDefaultsManager.enableDebug {
                       floooViewModel.getUserDefaults()
@@ -453,7 +454,7 @@ struct PreferencesView: View {
             Text(
               authViewModel.authMode == .iap
                 ? "This option is not available when using OAuth."
-                : "flo will store your server URL, username, and password in the Keychain with no biometric protection. If you enable this, flo will try to 'refresh' the auth token—by logging you in automatically—every time you open flo so you'll never log out unless you do it explicitly (it will also reset this option). Logging in via OAuth will reset this option."
+                : "On by default. Your server URL, username and password stay in this iPhone's Keychain (no biometric protection), so when the server session expires Flo Stories logs you in again by itself, and app updates keep you logged in. Logging out, or logging in via OAuth, resets this option."
             ).font(.caption).foregroundColor(.gray)
           }
 

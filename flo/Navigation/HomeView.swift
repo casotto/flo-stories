@@ -368,6 +368,12 @@ struct HomeView: View {
               libraryRouter.homePath.append(StoryRoute.reader(storyId: story.id))
             }
           }
+          // `-FLOOpenLogin YES` opens the login sheet when logged out (prefill check).
+          if UserDefaults.standard.bool(forKey: "FLOOpenLogin") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+              if !viewModel.isLoggedIn { showLoginSheet = true }
+            }
+          }
         #endif
       }
       #if targetEnvironment(macCatalyst)
