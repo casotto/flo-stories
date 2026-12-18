@@ -64,6 +64,7 @@ enum UserDefaultsKeys {
   static let enableMaxBitRate = "enableMaxBitRate"
   static let playerBackground = "playerBackground"
   static let saveLoginInfo = "saveLoginInfo"
+  static let saveLoginOptOut = "saveLoginOptOut"
   static let LRCLIBServerURL = "LRCLIBServerURL"
   static let streamCacheMaxSize = "streamCacheMaxSize"
   static let pinnedAlbums = "pinnedAlbums"
@@ -86,6 +87,10 @@ enum KeychainKeys {
   #endif
   static let dataKey = "authCreds"
   static let serverPassword = "serverPassword"
+  // Copy of the server URL: UserDefaults is wiped when the app is deleted and
+  // reinstalled, the Keychain is not.
+  static let serverURL = "serverURL"
+  static let username = "username"
 }
 
 enum TranscodingSettings {

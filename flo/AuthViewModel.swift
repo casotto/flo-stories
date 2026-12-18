@@ -55,6 +55,13 @@ class AuthViewModel: ObservableObject {
     // is prefilled and HomeView can tell "logged out of a configured server"
     // apart from a fresh install.
     serverUrl = UserDefaultsManager.serverBaseURL
+    if serverUrl.isEmpty, let saved = try? KeychainManager.getServerURL(), !saved.isEmpty {
+      UserDefaultsManager.serverBaseURL = saved
+      serverUrl = saved
+    }
+    // Prefill for the login form; overwritten below when a session is restored.
+    username = (try? KeychainManager.getUsername()) ?? ""
+    password = (try? KeychainManager.getAuthPassword()) ?? ""
 
     do {
       if let jsonString = try KeychainManager.getAuthCreds(),
@@ -74,17 +81,9 @@ class AuthViewModel: ObservableObject {
           AuthService.shared.setCreds(data)
           isLoggedIn = true
           verifyExistingSession()
-        } else if UserDefaultsManager.saveLoginInfo {
-          do {
-            password = try KeychainManager.getAuthPassword() ?? ""
-          } catch {
-            print("Error loading password from Keychain: \(error)")
-          }
-
-          // login() re-authenticates and issues a fresh token; do not verify
-          // the stale credentials in parallel (that could log out mid-login).
-          login()
         } else {
+          // Restore the session even offline (subway use). If the server says the
+          // token expired, verifyExistingSession re-logs in with the saved password.
           user = UserAuth(
             id: data.id, username: data.username, name: data.name, isAdmin: data.isAdmin,
             lastFMApiKey: data.lastFMApiKey
@@ -130,7 +129,7 @@ class AuthViewModel: ObservableObject {
         guard AuthService.shared.isCurrentSession(verificationSession) else { return }
 
         if case .invalid = result {
-          self.logout()
+          self.reauthenticateOrExpire()
         }
       }
     }
@@ -138,8 +137,13 @@ class AuthViewModel: ObservableObject {
     if authMode == .iap {
       AuthService.shared.verifySubsonicAccess(user, serverUrl: serverUrl, completion: completion)
     } else {
+      var token = verificationSession.ndToken
+      #if DEBUG
+        // -FLOExpireSession YES: act as if Navidrome's 24 h session timed out.
+        if UserDefaults.standard.bool(forKey: "FLOExpireSession") { token = "expired" }
+      #endif
       AuthService.shared.verifyNDSession(
-        serverUrl: serverUrl, token: verificationSession.ndToken, completion: completion)
+        serverUrl: serverUrl, token: token, completion: completion)
     }
   }
 
@@ -155,7 +159,58 @@ class AuthViewModel: ObservableObject {
     guard let requestSession = notification.object as? AuthSessionSnapshot,
       AuthService.shared.isCurrentSession(requestSession)
     else { return }
-    logout()
+    reauthenticateOrExpire()
+  }
+
+  private var isReauthenticating = false
+
+  /// The Navidrome token expired (ND_SESSIONTIMEOUT, 24 h on the tower). Log in
+  /// again with the password saved in the Keychain, without showing anything.
+  /// Without a saved password, or if the server refuses it, end the session but
+  /// keep server, username and password prefilled in the login form.
+  private func reauthenticateOrExpire() {
+    if isReauthenticating { return }
+    if authMode == .iap {
+      logout()
+      return
+    }
+    let server = UserDefaultsManager.serverBaseURL
+    guard let name = user?.username, !name.isEmpty, !server.isEmpty,
+      let saved = try? KeychainManager.getAuthPassword(), !saved.isEmpty
+    else {
+      expireSession()
+      return
+    }
+
+    isReauthenticating = true
+    AuthService.shared.login(serverUrl: server, username: name, password: saved) {
+      [weak self] result in
+      DispatchQueue.main.async {
+        guard let self = self else { return }
+        self.isReauthenticating = false
+        switch result {
+        case .success(let data):
+          self.serverUrl = server
+          self.persistAuthData(data)
+          self.isLoggedIn = true
+          NetworkMonitor.shared.probeServerReachability()
+        case .failure:
+          self.expireSession()
+        }
+      }
+    }
+  }
+
+  /// Session over, not a user logout: the saved password stays, the form is prefilled.
+  private func expireSession() {
+    let name = user?.username ?? (try? KeychainManager.getUsername()) ?? ""
+    try? KeychainManager.removeAuthCreds()
+    AuthService.shared.clearCreds()
+    user = nil
+    isLoggedIn = false
+    serverUrl = UserDefaultsManager.serverBaseURL
+    username = name
+    password = (try? KeychainManager.getAuthPassword()) ?? ""
   }
 
   func login() {
@@ -171,22 +226,24 @@ class AuthViewModel: ObservableObject {
         DispatchQueue.main.async {
           self.persistAuthData(data)
 
-          if self.experimentalSaveLoginInfo {
+          if self.experimentalSaveLoginInfo || !UserDefaultsManager.saveLoginOptOut {
             do {
               try KeychainManager.setAuthPassword(newValue: self.password)
               UserDefaultsManager.saveLoginInfo = true
-
-              self.experimentalSaveLoginInfo = false
+              UserDefaultsManager.saveLoginOptOut = false
             } catch {
               print("error saving password to Keychain: \(error)")
             }
           }
+          self.experimentalSaveLoginInfo = false
 
           self.isSubmitting = false
           self.isLoggedIn = true
-          self.username = ""
+          self.username = data.username
           self.password = ""
-          self.serverUrl = ""
+          // Keep the stored URL: verifyExistingSession needs it, and the form
+          // stays prefilled after a logout.
+          self.serverUrl = UserDefaultsManager.serverBaseURL
           NetworkMonitor.shared.probeServerReachability()
         }
 
@@ -226,6 +283,9 @@ class AuthViewModel: ObservableObject {
       // Keep serverURL: re-login should be one tap away, and the Home dot
       // needs it to distinguish "logged out" from "fresh install".
 
+      username = user?.username ?? username
+      password = ""
+      serverUrl = UserDefaultsManager.serverBaseURL
       user = nil
       isLoggedIn = false
       authMode = .standard
@@ -258,6 +318,8 @@ class AuthViewModel: ObservableObject {
 
       AuthService.shared.setCreds(data)
       UserDefaultsManager.serverBaseURL = serverUrl
+      try? KeychainManager.setServerURL(newValue: serverUrl)
+      try? KeychainManager.setUsername(newValue: data.username)
 
       user = UserAuth(
         id: data.id, username: data.username, name: data.name, isAdmin: data.isAdmin,

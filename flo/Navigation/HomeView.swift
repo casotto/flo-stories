@@ -399,6 +399,12 @@ struct HomeView: View {
           {
             autoOpenLabelScreen = true
           }
+          // `-FLOOpenLogin YES` opens the login sheet when logged out (prefill check).
+          if UserDefaults.standard.bool(forKey: "FLOOpenLogin") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+              if !viewModel.isLoggedIn { showLoginSheet = true }
+            }
+          }
         #endif
       }
       #if targetEnvironment(macCatalyst)
