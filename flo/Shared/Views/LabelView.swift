@@ -537,7 +537,7 @@ struct LabelAboutView: View {
           ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
               ForEach(links, id: \.url) { link in
-                if let url = URL(string: link.url) {
+                if let url = Self.webURL(link.url) {
                   Link(destination: url) {
                     Text(Self.title(link.kind))
                       .customFont(.caption1)
@@ -573,7 +573,7 @@ struct LabelAboutView: View {
   @ViewBuilder
   private func sourceLine(_ source: String, _ url: String?) -> some View {
     if !source.isEmpty {
-      if let url, let u = URL(string: url) {
+      if let u = url.flatMap(Self.webURL) {
         Link("From \(source)", destination: u)
           .customFont(.caption1)
           .foregroundColor(.secondary)
@@ -581,6 +581,15 @@ struct LabelAboutView: View {
         Text("From \(source)").customFont(.caption1).foregroundColor(.secondary)
       }
     }
+  }
+
+  /// Links come from third-party data (MusicBrainz URL relations): only plain web links
+  /// open, never other schemes (tel:, sms:, app deep links).
+  static func webURL(_ raw: String) -> URL? {
+    guard let url = URL(string: raw), let scheme = url.scheme?.lowercased(),
+      scheme == "https" || scheme == "http", let host = url.host, !host.isEmpty
+    else { return nil }
+    return url
   }
 
   /// Paragraphs split on newlines; bullet lines ("• …") stay together as one block.
