@@ -536,7 +536,7 @@ struct LabelAboutView: View {
         if let links = about.links, !links.isEmpty {
           ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-              ForEach(links, id: \.url) { link in
+              ForEach(links, id: \.kind) { link in
                 if let url = Self.webURL(link.url) {
                   Link(destination: url) {
                     Text(Self.title(link.kind))
