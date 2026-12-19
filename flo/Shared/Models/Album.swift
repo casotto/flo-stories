@@ -41,6 +41,10 @@ struct Album: Codable, Identifiable, Playable {
   var genre: String = ""
   var minYear: Int = 0
   var explicitStatus: ExplicitStatus = .unknown
+  /// Navidrome native API, ISO 8601: last time this user played the album, and when the
+  /// album entered the library. Empty when unknown (Subsonic lists, old caches).
+  var playDate: String = ""
+  var createdAt: String = ""
 
   var isExplicit: Bool {
     if explicitStatus.isExplicit {
@@ -62,6 +66,8 @@ struct Album: Codable, Identifiable, Playable {
     case minYear
     case songs
     case explicitStatus
+    case playDate
+    case createdAt
   }
 
   init(from decoder: any Decoder) throws {
@@ -87,6 +93,8 @@ struct Album: Codable, Identifiable, Playable {
     self.songs = try container.decodeIfPresent([Song].self, forKey: .songs) ?? []
     self.explicitStatus = ExplicitStatus(
       from: try container.decodeIfPresent(String.self, forKey: .explicitStatus))
+    self.playDate = (try? container.decodeIfPresent(String.self, forKey: .playDate)) ?? ""
+    self.createdAt = (try? container.decodeIfPresent(String.self, forKey: .createdAt)) ?? ""
   }
 
   init(

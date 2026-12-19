@@ -70,6 +70,7 @@ enum UserDefaultsKeys {
   static let pinnedAlbums = "pinnedAlbums"
   static let pinnedItems = "pinnedItems"
   static let libraryViewV2 = "libraryViewV2"
+  static let libraryAlbumOrder = "libraryAlbumOrder"
   static let playbackVolume = "playbackVolume"
   static let uiFontScale = "uiFontScale"
   static let equalizerPreset = "equalizerPreset"

@@ -124,10 +124,104 @@ final class FloLiveServerUITests: XCTestCase {
   }
 
   private func shot(_ app: XCUIApplication, _ name: String) {
-    let a = XCTAttachment(screenshot: app.screenshot())
+    let screenshot = app.screenshot()
+    let a = XCTAttachment(screenshot: screenshot)
     a.name = name
     a.lifetime = .keepAlways
     add(a)
+    // FLO_SHOTS=<dir> (TEST_RUNNER_FLO_SHOTS): also write the PNG there, for docs/screens.
+    if let dir = ProcessInfo.processInfo.environment["FLO_SHOTS"], !dir.isEmpty {
+      let file = URL(fileURLWithPath: dir).appendingPathComponent(name.replacingOccurrences(of: " ", with: "-") + ".png")
+      try? screenshot.pngRepresentation.write(to: file)
+    }
+  }
+
+  /// labelgraph is tailnet-only; the Mac reaches it through an SSH tunnel
+  /// (LABELGRAPH_URL=http://127.0.0.1:5225, see Tools/live-tests.sh).
+  private var labelgraphArgs: [String] {
+    let url = ProcessInfo.processInfo.environment["LABELGRAPH_URL"] ?? ""
+    return url.isEmpty ? [] : ["-labelgraphURL", url]
+  }
+
+  private func openLibrary(_ app: XCUIApplication) {
+    assertOnline(app)
+    app.tabBars.buttons["Library"].firstMatch.tap()
+  }
+
+  // MARK: Library
+
+  /// Albums open sorted by last played; the menu switches to recently added and back.
+  func testLibraryAlbumsSortByLastPlayedOrRecentlyAdded() {
+    let app = launch(["-playbackVolume", "0"])
+    openLibrary(app)
+    let menu = waitFor(element(app, "library.albumOrder"))
+    let before = menu.label
+    shot(app, "library-sort-1-default")
+
+    menu.tap()
+    waitFor(app.buttons["Recently added"]).tap()
+    waitUntil("label CONTAINS 'Recently added'", menu)
+    shot(app, "library-sort-2-recently-added")
+
+    menu.tap()
+    waitFor(app.buttons["Last played"]).tap()
+    waitUntil("label CONTAINS 'Last played'", menu)
+    shot(app, "library-sort-3-last-played")
+    XCTContext.runActivity(named: "order before the test: \(before)") { _ in }
+  }
+
+  /// Library → Labels → a label page, from the real labelgraph.
+  func testLabelsListOpensALabelPage() throws {
+    try XCTSkipIf(labelgraphArgs.isEmpty, "Set LABELGRAPH_URL (SSH tunnel to labelgraph).")
+    let app = launch(["-playbackVolume", "0"] + labelgraphArgs)
+    openLibrary(app)
+    let labels = waitFor(element(app, "library.labels"))
+    if !labels.isHittable { app.swipeUp() }
+    labels.tap()
+    let row = waitFor(element(app, "labels.row"), timeout: 20)
+    shot(app, "labels-1-list")
+    row.tap()
+    waitFor(element(app, "labelSubtitle"), timeout: 20)
+    shot(app, "labels-2-label-page")
+  }
+
+  /// Grid variant of the Labels list, for the design review only (DEBUG flag).
+  func testLabelsListGridVariantScreenshot() throws {
+    try XCTSkipIf(labelgraphArgs.isEmpty, "Set LABELGRAPH_URL (SSH tunnel to labelgraph).")
+    let app = launch(["-playbackVolume", "0", "-FLOLabelsLayout", "grid"] + labelgraphArgs)
+    openLibrary(app)
+    let labels = waitFor(element(app, "library.labels"))
+    if !labels.isHittable { app.swipeUp() }
+    labels.tap()
+    waitFor(element(app, "labels.row"), timeout: 20)
+    // Covers load per tile; give the first screen time to fill.
+    _ = app.staticTexts["no-such-element"].waitForExistence(timeout: 6)
+    shot(app, "labels-3-grid-variant")
+  }
+
+  // MARK: Player
+
+  /// The seek bar has a 44 pt touch area and seeks on a plain tap; the grab handle closes.
+  func testSeekBarSeeksOnTapAndHandleCloses() throws {
+    let app = launch(["-playbackVolume", "0"])
+    assertOnline(app)
+    let mini = element(app, "mini-player")
+    try XCTSkipUnless(mini.waitForExistence(timeout: 10), "Nothing in the queue on flo-live.")
+    mini.tap()
+    let bar = waitFor(element(app, "player.seekBar"))
+    XCTAssertGreaterThanOrEqual(bar.frame.height, 44, "seek bar touch area under 44 pt")
+
+    // A tap 3 pt above the drawn line (it used to need a hit on a 20 pt strip).
+    bar.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.1)).tap()
+    waitUntil("value BEGINSWITH '8'", bar, timeout: 5)
+    shot(app, "player-1-after-tap-at-80")
+    bar.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.9)).tap()
+    waitUntil("value BEGINSWITH '2'", bar, timeout: 5)
+
+    waitFor(element(app, "player.close")).tap()
+    // The collapsed player stays mounted (hidden, off screen), so check it can no longer be hit.
+    waitUntil("hittable == false", bar, timeout: 5)
+    shot(app, "player-2-after-handle-tap")
   }
 
   // MARK: Reading while playing (the user's subway flow)

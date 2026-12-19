@@ -36,39 +36,35 @@ struct PlayerCustomSlider: View {
         guard v.isFinite else { return 0 }
         return CGFloat(min(max(v, 0), 1))
       }()
+      let shown = isSeeking ? normalizedSeeking : normalized
+      // The bar is drawn thin, but the touch area is the whole 44 pt row (Apple's
+      // minimum target): it was 20 pt and hard to catch with a thumb.
       ZStack(alignment: .leading) {
-        Rectangle()
+        Capsule()
           .foregroundColor(Color.gray.opacity(0.8))
-          .frame(height: 5)
-          .cornerRadius(5)
+          .frame(height: isSeeking ? 10 : 5)
 
-        Rectangle()
+        Capsule()
           .foregroundColor(Color.white)
-          .frame(
-            width: normalized * safeWidth, height: 4
-          )
+          .frame(width: shown * safeWidth, height: isSeeking ? 10 : 5)
           .opacity(isMediaLoading ? 0 : 1)
-          .cornerRadius(2)
 
-        // Invisible hit area keeps drag-to-seek functional without a visible thumb
-        Color.clear
-          .frame(height: 20)
-          .contentShape(Rectangle())
-
-        // While seeking, the filled bar follows the drag position (replaces the removed thumb)
-        Rectangle()
-          .foregroundColor(Color.white)
-          .frame(
-            width: normalizedSeeking * safeWidth, height: 4
-          )
+        // A thumb while dragging shows exactly where the seek will land.
+        Circle()
+          .foregroundColor(.white)
+          .frame(width: 18, height: 18)
+          .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+          .offset(x: shown * safeWidth - 9)
           .opacity(isSeeking && !isMediaLoading ? 1 : 0)
-          .cornerRadius(2)
       }
+      .frame(maxHeight: .infinity)
+      .animation(.easeOut(duration: 0.12), value: isSeeking)
       .contentShape(Rectangle())
-      .gesture(
-        DragGesture()
+      // High priority: the player's swipe-down-to-close drag must not steal a seek that
+      // starts on the bar. minimumDistance 0: a tap seeks too.
+      .highPriorityGesture(
+        DragGesture(minimumDistance: 0)
           .onChanged { gesture in
-            self.isSeeking = true
             guard safeWidth > 0 else { return }
             let raw = Double(gesture.location.x / safeWidth)
             guard raw.isFinite else { return }
@@ -76,6 +72,7 @@ struct PlayerCustomSlider: View {
             let clamped = min(max(newValue, self.range.lowerBound), self.range.upperBound)
             guard clamped.isFinite else { return }
             self.tempValue = clamped
+            self.isSeeking = true
           }.onEnded { gesture in
             guard safeWidth > 0 else { self.isSeeking = false; return }
             let raw = Double(gesture.location.x / safeWidth)
@@ -87,8 +84,17 @@ struct PlayerCustomSlider: View {
             self.isSeeking = false
           }
       )
+      .accessibilityElement()
+      .accessibilityIdentifier("player.seekBar")
+      .accessibilityLabel("Position")
+      .accessibilityValue("\(Int((normalized * 100).rounded())) percent")
+      .accessibilityAdjustableAction { direction in
+        let step = span / 20
+        let next = direction == .increment ? clampedValue + step : clampedValue - step
+        onEnded(min(max(next, range.lowerBound), range.upperBound))
+      }
     }
-    .frame(height: 20)
+    .frame(height: 44)
   }
 }
 

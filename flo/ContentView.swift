@@ -1011,6 +1011,8 @@ struct ContentView: View {
               }
 
               FloatingPlayerView(viewModel: playerViewModel)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("mini-player")
                 .frame(maxWidth: playerWidth ?? .infinity)
                 .padding(.bottom, playerBottomPadding)
                 .opacity(playerPresence.hasNowPlaying ? 1 : 0)

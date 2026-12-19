@@ -158,11 +158,21 @@ struct PlayerView: View {
     bottomSafeInset: CGFloat
   ) -> some View {
     VStack {
-      Rectangle()
-        .foregroundColor(Color.gray.opacity(0.8))
-        .frame(width: 50, height: 5)
-        .cornerRadius(30)
-        .padding(.top, topSafeInset + 8)
+      // Grab handle: a 44 pt-tall, wide button, so a tap closes the player
+      // (swiping down anywhere still works).
+      Button {
+        isExpanded = false
+      } label: {
+        Capsule()
+          .foregroundColor(Color.gray.opacity(0.8))
+          .frame(width: 50, height: 5)
+          .frame(width: 120, height: 44)
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Close player")
+      .accessibilityIdentifier("player.close")
+      .padding(.top, topSafeInset - 12)
 
       Spacer()
       albumCoverArt(imageSize: imageSize)

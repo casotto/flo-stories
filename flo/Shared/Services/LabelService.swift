@@ -53,6 +53,17 @@ struct LabelRelation: Codable, Identifiable {
   var id: String { otherId + type + direction }
 }
 
+/// One row of `GET /labels`: a label and how much of it you own. Hidden labels
+/// (distributors) are left out by the server.
+struct LabelSummary: Codable, Hashable, Identifiable {
+  let id: String
+  let name: String
+  let type: String?
+  let albums: Int
+  let artists: Int
+  var looseTracks: Int? = nil
+}
+
 struct LabelPage: Codable {
   let label: LabelInfo
   let albums: [LabelAlbum]
@@ -85,6 +96,7 @@ final class LabelService {
   }()
   private let lock = NSLock()
   private var albumCache: [String: [LabelRef]] = [:]
+  private var listCache: [LabelSummary]?
 
   private var isMock: Bool { ProcessInfo.processInfo.arguments.contains("-UITestMockLabels") }
 
@@ -105,6 +117,17 @@ final class LabelService {
     lock.withLock { albumCache[albumId] = refs }
     return refs
   }
+
+  /// Every label with at least one album in the library, most albums first.
+  func allLabels() async throws -> [LabelSummary] {
+    if isMock { return MockLabels.list }
+    if let cached = lock.withLock({ listCache }) { return cached }
+    let list: [LabelSummary] = try await get("/labels")
+    lock.withLock { listCache = list }
+    return list
+  }
+
+  func forgetLabelList() { lock.withLock { listCache = nil } }
 
   func label(id: String) async throws -> LabelPage {
     if isMock { return MockLabels.page }
@@ -128,6 +151,12 @@ final class LabelService {
 
 /// Canned data for UI tests and screenshots (`-UITestMockLabels`).
 enum MockLabels {
+  static let list = [
+    LabelSummary(id: "mock-warp", name: "Warp", type: "Original Production", albums: 12, artists: 9),
+    LabelSummary(id: "mock-rhino", name: "Rhino", type: "Imprint", albums: 36, artists: 28),
+    LabelSummary(id: "mock-dischord", name: "Dischord Records", type: "Original Production", albums: 25, artists: 15),
+    LabelSummary(id: "mock-4ad", name: "4AD", type: "Original Production", albums: 1, artists: 1),
+  ]
   static let albumLabels = [LabelRef(id: "mock-warp", name: "Warp", type: "Original Production", catno: "WARP21")]
   static let page = LabelPage(
     label: LabelInfo(

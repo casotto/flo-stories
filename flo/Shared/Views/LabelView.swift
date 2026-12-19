@@ -7,6 +7,8 @@
 //  Data from labelgraph (LabelService). Design: docs/labels-design.md §7.
 //
 
+import NukeUI
+import StoriesKit
 import SwiftUI
 
 struct LabelView: View {
@@ -295,6 +297,199 @@ struct LabelServerSection: View {
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
         .accessibilityIdentifier("labelgraphURLField")
+    }
+  }
+}
+
+/// Library → Labels: every record label with albums in your library, like Artists.
+/// Rows by default. `-FLOLabelsLayout grid` (DEBUG) shows the cover-mosaic variant, for
+/// comparing designs (docs/labels-library.md).
+struct LabelsListView: View {
+  @EnvironmentObject var albumViewModel: AlbumViewModel
+  @EnvironmentObject var downloadViewModel: DownloadViewModel
+  @EnvironmentObject var playerViewModel: PlayerViewModel
+
+  @State private var labels: [LabelSummary] = []
+  @State private var failure: String?
+  @State private var loaded = false
+  @State private var query = ""
+  @AppStorage("labelsListOrder") private var orderRaw = LabelListOrder.mostAlbums.rawValue
+
+  private var order: LabelListOrder { LabelListOrder(rawValue: orderRaw) ?? .mostAlbums }
+
+  private var useGrid: Bool {
+    #if DEBUG
+      return UserDefaults.standard.string(forKey: "FLOLabelsLayout") == "grid"
+    #else
+      return false
+    #endif
+  }
+
+  private var shown: [LabelSummary] {
+    LabelList.arrange(labels, query: query, order: order, name: \.name, albums: \.albums)
+  }
+
+  var body: some View {
+    VStack(spacing: 0) {
+      InlineSearchField(text: $query)
+        .padding(.horizontal)
+        .padding(.top, 8)
+      Group {
+        if let failure, labels.isEmpty {
+          Text(failure)
+            .customFont(.subheadline)
+            .foregroundColor(.secondary)
+            .multilineTextAlignment(.center)
+            .padding(40)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityIdentifier("labels.failure")
+        } else if !loaded {
+          ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if useGrid {
+          grid
+        } else {
+          list
+        }
+      }
+    }
+    .navigationTitle("Labels")
+    .toolbar {
+      Menu {
+        Picker("Sort labels by", selection: $orderRaw) {
+          ForEach(LabelListOrder.allCases) { Text($0.title).tag($0.rawValue) }
+        }
+      } label: {
+        Label(order.title, systemImage: "arrow.up.arrow.down")
+      }
+      .accessibilityIdentifier("labels.order")
+    }
+    .task { await load() }
+    .refreshable {
+      LabelService.shared.forgetLabelList()
+      await load()
+    }
+  }
+
+  private var list: some View {
+    List {
+      Text(summaryLine)
+        .customFont(.caption1)
+        .foregroundColor(.secondary)
+        .listRowSeparator(.hidden)
+      ForEach(shown) { label in
+        NavigationLink {
+          destination(label)
+        } label: {
+          HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+              Text(label.name).customFont(.body).lineLimit(1)
+              Text(detail(label))
+                .customFont(.caption1)
+                .foregroundColor(.secondary)
+                .lineLimit(1)
+            }
+            Spacer()
+            Text("\(label.albums)")
+              .customFont(.subheadline)
+              .monospacedDigit()
+              .foregroundColor(.secondary)
+          }
+          .padding(.vertical, 2)
+        }
+        .accessibilityIdentifier("labels.row")
+      }
+    }
+    .listStyle(.plain)
+    .playerBottomPadding(active: 90, inactive: 0)
+  }
+
+  private var grid: some View {
+    ScrollView {
+      LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 16) {
+        ForEach(shown) { label in
+          NavigationLink {
+            destination(label)
+          } label: {
+            VStack(alignment: .leading, spacing: 4) {
+              LabelMosaic(labelId: label.id)
+              Text(label.name).customFont(.subheadline).fontWeight(.bold).lineLimit(1)
+              Text(label.albums == 1 ? "1 album" : "\(label.albums) albums")
+                .customFont(.caption1).foregroundColor(.secondary)
+            }
+          }
+          .buttonStyle(.plain)
+          .accessibilityIdentifier("labels.row")
+        }
+      }
+      .padding()
+      .playerBottomPadding(active: 90, inactive: 12)
+    }
+  }
+
+  private var summaryLine: String {
+    let total = labels.count
+    return query.isEmpty ? "\(total) labels · sorted by \(order.title.lowercased())" : "\(shown.count) of \(total) labels"
+  }
+
+  private func detail(_ label: LabelSummary) -> String {
+    var parts: [String] = []
+    if let type = label.type, !type.isEmpty, type != "Original Production" { parts.append(type) }
+    parts.append(label.artists == 1 ? "1 artist" : "\(label.artists) artists")
+    return parts.joined(separator: " · ")
+  }
+
+  private func destination(_ label: LabelSummary) -> some View {
+    LabelView(labelId: label.id, name: label.name)
+      .environmentObject(albumViewModel)
+      .environmentObject(downloadViewModel)
+      .environmentObject(playerViewModel)
+  }
+
+  private func load() async {
+    do {
+      labels = try await LabelService.shared.allLabels()
+      failure = nil
+    } catch {
+      failure = "Can't reach the label server.\nIt's on the tailnet: check Tailscale is on."
+    }
+    loaded = true
+  }
+}
+
+/// Four covers from a label's albums in a 2×2 square (grid variant of the Labels list).
+private struct LabelMosaic: View {
+  let labelId: String
+  @EnvironmentObject var albumViewModel: AlbumViewModel
+  @State private var ids: [String] = []
+
+  var body: some View {
+    GeometryReader { geo in
+      let side = geo.size.width / 2
+      LazyVGrid(columns: [GridItem(.fixed(side), spacing: 0), GridItem(.fixed(side), spacing: 0)], spacing: 0) {
+        ForEach(0..<4, id: \.self) { i in
+          Group {
+            if i < ids.count {
+              LazyImage(url: URL(string: albumViewModel.getAlbumCoverArt(id: ids[i], albumCover: ""))) { state in
+                if let image = state.image {
+                  image.resizable().aspectRatio(contentMode: .fill)
+                } else {
+                  Color.gray.opacity(0.15)
+                }
+              }
+            } else {
+              Color.gray.opacity(0.1)
+            }
+          }
+          .frame(width: side, height: side)
+          .clipped()
+        }
+      }
+    }
+    .aspectRatio(1, contentMode: .fit)
+    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    .task(id: labelId) {
+      guard ids.isEmpty, let page = try? await LabelService.shared.label(id: labelId) else { return }
+      ids = Array(page.albums.filter { !$0.isLoose }.prefix(4).map(\.ndId))
     }
   }
 }

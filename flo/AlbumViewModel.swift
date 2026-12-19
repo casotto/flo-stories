@@ -14,7 +14,16 @@ class AlbumViewModel: ObservableObject {
   @Published var playlist: Playlist = Playlist()
   @Published var songs: [Song] = []
   @Published var artistAlbums: [Album] = []
-  @Published var albums: [Album] = [] { didSet { _storyIndex = nil } }
+  @Published var albums: [Album] = [] { didSet { _storyIndex = nil; _sortedAlbums = nil } }
+  /// How the Library grid orders `albums`. Stored, default "Last played".
+  @Published var albumOrder = LibraryAlbumOrder(
+    stored: UserDefaults.standard.string(forKey: UserDefaultsKeys.libraryAlbumOrder)
+  ) {
+    didSet {
+      UserDefaults.standard.set(albumOrder.rawValue, forKey: UserDefaultsKeys.libraryAlbumOrder)
+      _sortedAlbums = nil
+    }
+  }
   @Published var album: Album = Album()
   @Published var starredSongs: [Song] = []
   @Published var downloadedAlbums: [Album] = [] { didSet { _downloadedStoryIndex = nil } }
@@ -31,6 +40,19 @@ class AlbumViewModel: ObservableObject {
     let index = StoryAlbumIndex(albums)
     _storyIndex = index
     return index
+  }
+
+  private var _sortedAlbums: [Album]?
+
+  /// `albums` in `albumOrder`, sorted once per change (the library has ~4,400 albums and
+  /// the Library body reads this several times per redraw).
+  var sortedAlbums: [Album] {
+    if let sorted = _sortedAlbums { return sorted }
+    let sorted = LibrarySort.sorted(albums, by: albumOrder) {
+      LibrarySortKey(name: $0.name, playDate: $0.playDate, createdAt: $0.createdAt)
+    }
+    _sortedAlbums = sorted
+    return sorted
   }
 
   /// `downloadedAlbums`, indexed for `StoryAlbumRef` lookups.

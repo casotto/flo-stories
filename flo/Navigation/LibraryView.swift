@@ -6,6 +6,7 @@
 //
 
 import NukeUI
+import StoriesKit
 import SwiftUI
 
 enum LibraryV2Segment: String, CaseIterable, Identifiable {
@@ -56,9 +57,9 @@ struct LibraryView: View {
 
   var filteredAlbums: [Album] {
     if searchAlbum.isEmpty {
-      return viewModel.albums
+      return viewModel.sortedAlbums
     } else {
-      return viewModel.albums.filter { album in
+      return viewModel.sortedAlbums.filter { album in
         album.name.localizedCaseInsensitiveContains(searchAlbum)
       }
     }
@@ -261,6 +262,30 @@ struct LibraryView: View {
           Divider()
 
           NavigationLink {
+            LabelsListView()
+              .environmentObject(viewModel)
+              .environmentObject(playerViewModel)
+              .environmentObject(downloadViewModel)
+          } label: {
+            HStack {
+              Image(systemName: "opticaldisc")
+                .frame(width: 20, height: 10)
+                .foregroundColor(.accent)
+              Text("Labels")
+                .customFont(.headline)
+                .padding(.leading, 8)
+              Spacer()
+              Image(systemName: "chevron.right")
+                .foregroundColor(.gray)
+                .font(.caption)
+            }.padding(.horizontal).padding(.vertical, 5)
+            .contentShape(Rectangle())
+          }
+          .accessibilityIdentifier("library.labels")
+
+          Divider()
+
+          NavigationLink {
             LikedSongsView()
               .environmentObject(viewModel)
               .environmentObject(playerViewModel)
@@ -350,6 +375,15 @@ struct LibraryView: View {
 
           Divider()
         }
+
+        HStack {
+          Text("Albums")
+            .customFont(.headline)
+          Spacer()
+          AlbumOrderMenu(order: $viewModel.albumOrder)
+        }
+        .padding(.horizontal)
+        .padding(.top, 10)
 
         LazyVGrid(columns: columns) {
           ForEach(filteredAlbums) { album in
@@ -597,6 +631,13 @@ struct LibraryView: View {
               if !viewModel.artists.isEmpty {
                 v2ArtistsSection
               }
+              v2SectionHeader(title: "Labels", subtitle: "Record labels in your library", destination:
+                LabelsListView()
+                  .environmentObject(viewModel)
+                  .environmentObject(playerViewModel)
+                  .environmentObject(downloadViewModel)
+              )
+              .accessibilityIdentifier("library.labels")
               if !viewModel.starredSongs.isEmpty {
                 v2LikedSongsSection
               }
@@ -1366,7 +1407,7 @@ struct LibraryView: View {
 
   private var v2AlbumsHorizontalSection: some View {
     VStack(alignment: .leading, spacing: 14) {
-      v2SectionHeader(title: "Albums", subtitle: "Sorted by name", hasMore: filteredAlbums.count > 10, destination:
+      v2SectionHeader(title: "Albums", subtitle: "Sorted by \(viewModel.albumOrder.title.lowercased())", hasMore: filteredAlbums.count > 10, destination:
         // Expand to grid view for all albums when More tapped.
         // No own NavigationStack (renders inside Library's) — iOS gets the
         // inline field, Catalyst the toolbar field.
@@ -1401,6 +1442,7 @@ struct LibraryView: View {
           }
         }
         .navigationTitle("Albums")
+        .toolbar { AlbumOrderMenu(order: $viewModel.albumOrder) }
         #if targetEnvironment(macCatalyst)
           .catalystAwareSearch(text: $moreAlbumsSearch, prompt: "Search")
         #endif
@@ -1588,6 +1630,34 @@ struct LibraryView: View {
         }
       }
     }
+  }
+}
+
+/// "Last played ▾": how the Library orders albums. Ids: `library.albumOrder`,
+/// `library.albumOrder.<lastPlayed|recentlyAdded|name>`.
+struct AlbumOrderMenu: View {
+  @Binding var order: LibraryAlbumOrder
+
+  var body: some View {
+    Menu {
+      Picker("Sort albums by", selection: $order) {
+        ForEach(LibraryAlbumOrder.allCases) { option in
+          Text(option.title)
+            .tag(option)
+            .accessibilityIdentifier("library.albumOrder.\(option.rawValue)")
+        }
+      }
+    } label: {
+      HStack(spacing: 4) {
+        Image(systemName: "arrow.up.arrow.down")
+        Text(order.title)
+      }
+      .customFont(.subheadline)
+      .foregroundColor(.accent)
+      .frame(minHeight: 44)
+      .contentShape(Rectangle())
+    }
+    .accessibilityIdentifier("library.albumOrder")
   }
 }
 

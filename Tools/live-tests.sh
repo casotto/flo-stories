@@ -8,6 +8,9 @@
 #                                 http://192.168.1.10:4533). Never script the password.
 #   Tools/live-tests.sh           run FloLiveServerUITests on flo-live
 #   Tools/live-tests.sh -only-testing:floUITests/FloLiveServerUITests/testStoriesSyncFromTheTower
+#   LABELGRAPH_URL=http://127.0.0.1:5225 Tools/live-tests.sh   also the label tests, through
+#                                 ssh -f -N -L 5225:127.0.0.1:5225 root@192.168.1.10 (Mac is off the tailnet)
+#   FLO_SHOTS=<dir>               also write each test screenshot there as a PNG
 #
 # The Mac must reach 192.168.1.10 (home LAN). Login and tests share one build
 # directory and the same signing, so the Keychain item the login wrote stays readable.
@@ -48,7 +51,8 @@ fi
 ONLY=("-only-testing:floUITests/FloLiveServerUITests")
 [ $# -gt 0 ] && ONLY=("$@")
 set +e
-TEST_RUNNER_FLO_LIVE=1 xcodebuild test -project "$ROOT/flo.xcodeproj" -scheme flo \
+TEST_RUNNER_FLO_LIVE=1 TEST_RUNNER_LABELGRAPH_URL="${LABELGRAPH_URL:-}" TEST_RUNNER_FLO_SHOTS="${FLO_SHOTS:-}" \
+  xcodebuild test -project "$ROOT/flo.xcodeproj" -scheme flo \
   -destination "id=$U" -derivedDataPath "$DD" "${ONLY[@]}" >"$LOG" 2>&1
 STATUS=$?
 set -e
