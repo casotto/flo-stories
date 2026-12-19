@@ -20,6 +20,15 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "0.3.0",
+          "buildVersion": "682",
+          "date": "2026-12-19",
+          "localizedDescription": "Flo Stories 0.3.0",
+          "downloadURL": "https://github.com/casotto/flo-stories/releases/download/v0.3.0/FloStories-unsigned-v0.3.0.ipa",
+          "size": 18290500,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "0.2.3",
           "buildVersion": "676",
           "date": "2026-12-18",
@@ -69,12 +78,12 @@
         "entitlements": [],
         "privacy": {}
       },
-      "version": "0.2.3",
-      "buildVersion": "676",
-      "versionDate": "2026-12-18",
-      "versionDescription": "Flo Stories 0.2.3",
-      "downloadURL": "https://github.com/casotto/flo-stories/releases/download/v0.2.3/FloStories-unsigned-v0.2.3.ipa",
-      "size": 18176224,
+      "version": "0.3.0",
+      "buildVersion": "682",
+      "versionDate": "2026-12-19",
+      "versionDescription": "Flo Stories 0.3.0",
+      "downloadURL": "https://github.com/casotto/flo-stories/releases/download/v0.3.0/FloStories-unsigned-v0.3.0.ipa",
+      "size": 18290500,
       "minOSVersion": "16.0"
     }
   ],
