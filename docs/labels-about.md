@@ -37,7 +37,16 @@ No Wikipedia page and no MusicBrainz annotation. The only text is the Bandcamp b
 
 **Proposed order** ★: your own text (below) → Wikipedia intro → Discogs profile (if you add a token) → Bandcamp bio. The MusicBrainz annotation is shown as the second "notes" text when there is one.
 
-## 3. The server side (not built yet)
+## 3. The server side (built 2026-12-18, labelgraph `c4b073d`)
+
+**Status:** deployed. `GET /labels/{id}` sends `label.about`; the sweep runs after every ingest and by hand (`python -m labelgraph.about`, see labelgraph's README). Built as planned below, plus these changes after an independent review and a dry run on 33 real labels (15 got text, 11 of them from Wikipedia):
+
+- A label whose fetch failed (network, 5xx) gets no row, so the next run retries it. One malformed link no longer stops the sweep.
+- The Bandcamp fetch only goes to `*.bandcamp.com` over https and refuses redirects elsewhere; bodies are capped at 2 MB.
+- A MusicBrainz annotation is the main text only from 40 words up; shorter ones were editor notes ("See details for parent label Telstar.").
+- `/healthz` shows `last_about` (sweep progress) next to `last_ingest`, and `label_about` (labels with text).
+
+The original plan:
 
 Same pattern as the stories: the tower fetches and caches, and the phone only talks to our own server.
 

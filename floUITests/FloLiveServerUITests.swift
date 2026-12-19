@@ -199,6 +199,29 @@ final class FloLiveServerUITests: XCTestCase {
     shot(app, "labels-3-grid-variant")
   }
 
+  /// The About block comes from labelgraph itself (after its sweep): Capitol Records has a Wikipedia
+  /// intro. No preview file here.
+  func testLabelAboutComesFromTheServer() throws {
+    try XCTSkipIf(labelgraphArgs.isEmpty, "Set LABELGRAPH_URL (SSH tunnel to labelgraph).")
+    let app = launch(["-playbackVolume", "0"] + labelgraphArgs)
+    openLibrary(app)
+    let labels = waitFor(element(app, "library.labels"))
+    if !labels.isHittable { app.swipeUp() }
+    labels.tap()
+    let search = waitFor(app.textFields.firstMatch)
+    search.tap()
+    search.typeText("Capitol Records")
+    let row = app.descendants(matching: .any).matching(identifier: "labels.row")
+      .containing(NSPredicate(format: "label BEGINSWITH 'Capitol Records'")).firstMatch
+    waitFor(row, timeout: 15).tap()
+    waitFor(element(app, "label.about"), timeout: 20)
+    XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Capitol Records, LLC'")).firstMatch.exists)
+    let more = waitFor(element(app, "label.about.more"))
+    more.tap()
+    waitFor(app.links["From Wikipedia"], timeout: 5)
+    shot(app, "about-server-capitol-expanded")
+  }
+
   /// Design preview of the label About block (docs/labels-about.md): Feel It, Rhino and SST,
   /// collapsed and expanded, with text from LABEL_ABOUT_FIXTURE until labelgraph serves it.
   func testLabelAboutPreview() throws {

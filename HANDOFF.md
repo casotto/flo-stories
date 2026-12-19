@@ -29,6 +29,7 @@ Flo Stories is a fork of [flo](https://github.com/kepelet/flo) (MIT, a native Sw
 - "Back to story" did nothing when the album was opened from the story's "Open album" (a destination link on top of an unchanged path). "Open album" now pushes `LibraryDestination.album`, so the pill pops it.
 - One branch: everything (v2 listening log, stay-logged-in, pull-to-refresh fix, labels, all agent slices) was merged into `main` on 2026-12-18. Work on `main` in `/Users/mcasotto/ios_app/flo-stories` (the only checkout), or in a worktree merged back the same day. Architecture, the hard-fork policy and upstream intake: `CLAUDE.md`; ledger: `UPSTREAM.md`.
 - IDE "Cannot find type … in scope" errors are SourceKit noise; trust `xcodebuild`.
+- Library + labels (2026-12-18, 0.3.0): Library albums sort by last played / recently added (`LibrarySort` in StoriesKit, Navidrome `playDate`/`createdAt`); Library → Labels list (labelgraph `GET /labels`); label About block (labelgraph `label.about`, sweep in `labelgraph/about.py`, owner's texts in labelgraph `notes/*.md`); 44 pt seek bar with tap-to-seek, grab handle closes the player. Review docs: `docs/labels-library.md`, `docs/labels-about.md`. Live tests: `LABELGRAPH_URL=http://127.0.0.1:5225 Tools/live-tests.sh` with `ssh -f -N -L 5225:127.0.0.1:5225 root@192.168.1.10` open (the Mac is off the tailnet). Tests that play write real listens to Navidrome.
 
 ## Distribution (same pattern as weightlog; skills in `../.claude/skills/`)
 
