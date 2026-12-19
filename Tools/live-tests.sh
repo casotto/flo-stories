@@ -51,7 +51,7 @@ fi
 ONLY=("-only-testing:floUITests/FloLiveServerUITests")
 [ $# -gt 0 ] && ONLY=("$@")
 set +e
-TEST_RUNNER_FLO_LIVE=1 TEST_RUNNER_LABELGRAPH_URL="${LABELGRAPH_URL:-}" TEST_RUNNER_FLO_SHOTS="${FLO_SHOTS:-}" \
+TEST_RUNNER_FLO_LIVE=1 TEST_RUNNER_LABELGRAPH_URL="${LABELGRAPH_URL:-}" TEST_RUNNER_FLO_SHOTS="${FLO_SHOTS:-}" TEST_RUNNER_LABEL_ABOUT_FIXTURE="${LABEL_ABOUT_FIXTURE:-}" \
   xcodebuild test -project "$ROOT/flo.xcodeproj" -scheme flo \
   -destination "id=$U" -derivedDataPath "$DD" "${ONLY[@]}" >"$LOG" 2>&1
 STATUS=$?

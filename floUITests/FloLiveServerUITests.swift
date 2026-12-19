@@ -199,6 +199,41 @@ final class FloLiveServerUITests: XCTestCase {
     shot(app, "labels-3-grid-variant")
   }
 
+  /// Design preview of the label About block (docs/labels-about.md): Feel It, Rhino and SST,
+  /// collapsed and expanded, with text from LABEL_ABOUT_FIXTURE until labelgraph serves it.
+  func testLabelAboutPreview() throws {
+    try XCTSkipIf(labelgraphArgs.isEmpty, "Set LABELGRAPH_URL (SSH tunnel to labelgraph).")
+    let fixture = ProcessInfo.processInfo.environment["LABEL_ABOUT_FIXTURE"] ?? ""
+    try XCTSkipIf(fixture.isEmpty, "Set LABEL_ABOUT_FIXTURE (docs/mocks/label-about-fixture.json).")
+    let app = launch(["-playbackVolume", "0", "-FLOLabelAboutFixture", fixture] + labelgraphArgs)
+    openLibrary(app)
+    let labels = waitFor(element(app, "library.labels"))
+    if !labels.isHittable { app.swipeUp() }
+    labels.tap()
+    for (name, slug) in [("Feel It", "feelit"), ("Rhino", "rhino"), ("SST Records", "sst")] {
+      let search = waitFor(app.textFields.firstMatch)
+      search.tap()
+      if let current = search.value as? String, !current.isEmpty, current != "Search" {
+        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
+      }
+      search.typeText(name)
+      let row = app.descendants(matching: .any).matching(identifier: "labels.row")
+        .containing(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+      waitFor(row, timeout: 15).tap()
+      waitFor(element(app, "label.about"), timeout: 20)
+      shot(app, "about-\(slug)-1-collapsed")
+      let more = element(app, "label.about.more")
+      if more.exists {
+        more.tap()
+        waitUntil("label == 'Less'", more, timeout: 5)
+        shot(app, "about-\(slug)-2-expanded")
+        app.swipeUp()
+        shot(app, "about-\(slug)-3-expanded-scrolled")
+      }
+      app.navigationBars.buttons.firstMatch.tap()
+    }
+  }
+
   // MARK: Player
 
   /// The seek bar has a 44 pt touch area and seeks on a plain tap; the grab handle closes.

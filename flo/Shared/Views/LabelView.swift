@@ -60,6 +60,11 @@ struct LabelView: View {
             .accessibilityIdentifier("labelSubtitle")
         }
 
+        if let about = page.label.about, !about.text.isEmpty {
+          LabelAboutView(about: about)
+            .padding(.horizontal, 16)
+        }
+
         let albums = page.albums.filter { !$0.isLoose }
         let looseTracks = page.albums.filter { $0.isLoose }
         sectionHeader("In your library", count: albums.count)
@@ -490,6 +495,114 @@ private struct LabelMosaic: View {
     .task(id: labelId) {
       guard ids.isEmpty, let page = try? await LabelService.shared.label(id: labelId) else { return }
       ids = Array(page.albums.filter { !$0.isLoose }.prefix(4).map(\.ndId))
+    }
+  }
+}
+
+/// Under the label's subtitle: three lines of text with "More". Expanded, the full text,
+/// optional notes from a second source, and links out. The source is always named.
+struct LabelAboutView: View {
+  let about: LabelAbout
+  @State private var expanded = UserDefaults.standard.bool(forKey: "FLOLabelAboutExpanded")
+
+  /// Short texts need no "More": the whole thing fits in the collapsed lines.
+  private var needsMore: Bool {
+    about.text.count > 160 || Self.paragraphs(about.text).count > 1 || !(about.notes ?? "").isEmpty || !(about.links ?? []).isEmpty
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      // Collapsed: the first paragraph, three lines. Expanded: every paragraph, spaced.
+      let paragraphs = Self.paragraphs(about.text)
+      ForEach(Array((expanded ? paragraphs : Array(paragraphs.prefix(1))).enumerated()), id: \.offset) { _, paragraph in
+        Text(paragraph)
+          .customFont(.subheadline)
+          .foregroundColor(.primary.opacity(0.85))
+          .lineLimit(expanded ? nil : 3)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+
+      if expanded {
+        sourceLine(about.source, about.sourceUrl)
+        if let notes = about.notes, !notes.isEmpty {
+          ForEach(Array(Self.paragraphs(notes).enumerated()), id: \.offset) { _, paragraph in
+            Text(paragraph)
+              .customFont(.subheadline)
+              .foregroundColor(.primary.opacity(0.85))
+              .fixedSize(horizontal: false, vertical: true)
+          }
+          sourceLine(about.notesSource ?? "", about.notesSourceUrl)
+        }
+        if let links = about.links, !links.isEmpty {
+          ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+              ForEach(links, id: \.url) { link in
+                if let url = URL(string: link.url) {
+                  Link(destination: url) {
+                    Text(Self.title(link.kind))
+                      .customFont(.caption1)
+                      .fontWeight(.semibold)
+                      .padding(.horizontal, 12)
+                      .padding(.vertical, 7)
+                      .overlay(Capsule().stroke(Color.accentColor, lineWidth: 1.2))
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      if needsMore {
+        Button(expanded ? "Less" : "More") {
+          withAnimation(.easeInOut(duration: 0.2)) { expanded.toggle() }
+        }
+        .customFont(.subheadline)
+        .fontWeight(.semibold)
+        .foregroundColor(.accentColor)
+        .frame(minHeight: 32)
+        .accessibilityIdentifier("label.about.more")
+      } else {
+        sourceLine(about.source, about.sourceUrl)
+      }
+    }
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("label.about")
+  }
+
+  @ViewBuilder
+  private func sourceLine(_ source: String, _ url: String?) -> some View {
+    if !source.isEmpty {
+      if let url, let u = URL(string: url) {
+        Link("From \(source)", destination: u)
+          .customFont(.caption1)
+          .foregroundColor(.secondary)
+      } else {
+        Text("From \(source)").customFont(.caption1).foregroundColor(.secondary)
+      }
+    }
+  }
+
+  /// Paragraphs split on newlines; bullet lines ("• …") stay together as one block.
+  static func paragraphs(_ text: String) -> [String] {
+    var out: [String] = []
+    for line in text.split(separator: "\n").map({ $0.trimmingCharacters(in: .whitespaces) }) where !line.isEmpty {
+      if line.hasPrefix("•"), let last = out.last, last.hasPrefix("•") || last.contains("\n•") {
+        out[out.count - 1] = last + "\n" + line
+      } else {
+        out.append(line)
+      }
+    }
+    return out
+  }
+
+  static func title(_ kind: String) -> String {
+    switch kind {
+    case "official site": return "Website"
+    case "bandcamp": return "Bandcamp"
+    case "discogs": return "Discogs"
+    case "wikidata": return "Wikidata"
+    default: return kind.capitalized
     }
   }
 }

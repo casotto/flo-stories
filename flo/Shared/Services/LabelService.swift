@@ -24,6 +24,25 @@ struct LabelInfo: Codable {
   let begin: String?
   let end: String?
   let discogsId: String?
+  /// Text about the label, fetched and cached by labelgraph (Wikipedia, MusicBrainz,
+  /// Bandcamp, Discogs). Older servers don't send it.
+  var about: LabelAbout? = nil
+}
+
+/// A label's "About" block. `text` is plain text (paragraphs split by blank lines);
+/// `notes` is an optional second text from another source (e.g. a MusicBrainz annotation).
+struct LabelAbout: Codable, Hashable {
+  struct Link: Codable, Hashable {
+    let kind: String
+    let url: String
+  }
+  let text: String
+  let source: String
+  let sourceUrl: String?
+  var notes: String? = nil
+  var notesSource: String? = nil
+  var notesSourceUrl: String? = nil
+  var links: [Link]? = nil
 }
 
 struct LabelAlbum: Codable, Identifiable {
@@ -131,7 +150,22 @@ final class LabelService {
 
   func label(id: String) async throws -> LabelPage {
     if isMock { return MockLabels.page }
-    return try await get("/labels/\(escape(id))")
+    let page: LabelPage = try await get("/labels/\(escape(id))")
+    #if DEBUG
+      // `-FLOLabelAboutFixture <path>`: a JSON file {labelId: LabelAbout} that fills in the
+      // About block before labelgraph serves it (design preview, docs/labels-about.md).
+      if page.label.about == nil,
+        let path = UserDefaults.standard.string(forKey: "FLOLabelAboutFixture"),
+        let data = FileManager.default.contents(atPath: path),
+        let fixture = try? JSONDecoder().decode([String: LabelAbout].self, from: data),
+        let about = fixture[id]
+      {
+        var label = page.label
+        label.about = about
+        return LabelPage(label: label, albums: page.albums, roster: page.roster, relations: page.relations)
+      }
+    #endif
+    return page
   }
 
   private func escape(_ s: String) -> String {
